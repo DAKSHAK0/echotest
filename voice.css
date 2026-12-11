@@ -1,0 +1,101 @@
+dialog.vl {
+  width: min(600px, 95vw);
+}
+.vl header,
+.vl .vl-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border: 0;
+}
+.vl header {
+  justify-content: space-between;
+}
+.vl .vl-controls {
+  margin-top: 16px;
+}
+.vl .vl-controls button,
+.vl header button {
+  margin: 0;
+  padding: 9px 12px;
+}
+.vl button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.vl fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.vl label {
+  margin: 12px 0 3px;
+}
+.vl .vl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.vl textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.vl meter {
+  width: 100%;
+  height: 16px;
+  margin-top: 12px;
+  accent-color: #008779;
+}
+.vl #vl-status {
+  color: #007367;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.vl .vl-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #102236;
+  padding: 16px;
+  border-radius: 12px;
+  color: #dceaf4;
+  font-size: 12px;
+  margin-top: 14px;
+  gap: 8px;
+}
+.vl .vl-results strong {
+  display: block;
+  color: #fff;
+  margin-top: 6px;
+  font-size: 17px;
+}
+@media (max-width: 540px) {
+  dialog.vl {
+    padding: 16px;
+  }
+  .vl .vl-results {
+    padding: 12px;
+    font-size: 11px;
+  }
+  .vl .vl-results strong {
+    font-size: 15px;
+  }
+  .vl select {
+    padding: 8px 4px;
+  }
+}
+.vl details {
+  border-top: 1px solid #dce2e9;
+  padding-top: 14px;
+  margin: 14px 0;
+}
+.vl summary {
+  cursor: pointer;
+  font-weight: 560;
+}
+.vl #vl-send {
+  max-width: 100%;
+  white-space: normal;
+  margin-top: 10px;
+}

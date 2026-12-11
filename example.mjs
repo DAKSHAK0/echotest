@@ -40,8 +40,8 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(400).end();
   }
-}).listen(3210, "127.0.0.1", () =>
+}).listen(Number(process.env.PORT || 3210), "127.0.0.1", () =>
   console.log(
-    "Open http://127.0.0.1:3210/ and select JSON webhook http://127.0.0.1:3210/agent",
+    `Open http://127.0.0.1:${process.env.PORT || 3210}/ and select JSON webhook http://127.0.0.1:${process.env.PORT || 3210}/agent`,
   ),
 );

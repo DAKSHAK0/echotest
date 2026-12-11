@@ -1,94 +1,88 @@
 # EchoTest
 
-Run repeatable conversation tests against a chat API or a voice agent with a JSON webhook. Inspect transcripts, catch forbidden claims, and check response times before shipping a change.
+[![Checks](https://github.com/DAKSHAK0/echotest/actions/workflows/ci.yml/badge.svg)](https://github.com/DAKSHAK0/echotest/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/DAKSHAK0/echotest)](https://github.com/DAKSHAK0/echotest/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-008779)](LICENSE)
 
-![EchoTest dashboard showing six passes and two failures](dashboard.png)
+**[Open the public demo](https://echotest-agents.darth-vaddeerrr.chatgpt.site)** · [Get the latest release](https://github.com/DAKSHAK0/echotest/releases/latest) · [CLI guide](CLI.md)
 
-## Try it in a minute
+Test a conversation before and after an agent change. See which replies broke a rule, which fixes held up and how long each turn took. The browser app and Node.js CLI use the same evaluator.
 
-1. Download the repository ZIP, extract it and open **index.html** in a recent browser. The app includes its fonts, icons and test engine. No account, build or API key is needed.
-2. Click **Run tests**. Six out of eight sample scenarios should pass. Open **Duplicate charge refund** to find a promise the agent shouldn't make. **Reschedule a visit** exceeds the one-second limit.
-3. Under **Scenarios**, edit a test or add your own. Run it from the dashboard. **Export** saves a reusable suite. **Export report** saves the selected run, including the replies. **Run history** opens earlier snapshots.
+![EchoTest dashboard, refund failure, corrected example, comparison, voice lab and generator](walkthrough.gif)
 
-The demo uses scripted answers and simulated timings. New prompts may receive a generic response. For browsers that restrict local files, use the local server below.
+## See a regression in under a minute
 
-## Try a real HTTP round trip
+1. Open the demo or download `index.html` from a release. Run the eight sample tests without an account, token or installation.
+2. Open **Duplicate charge refund** to see the unsupported promise. **Reschedule a visit** misses its deadline. The scripted demo should score 75%. Demo timing is simulated.
+3. Choose **Scenarios → Edit Pricing inquiry**. Its numeric rule accepts $80.00 and rejects $800. Use **Generate** to draft more scenarios from templates in English, Hindi, Hinglish, Tamil, Bengali, Marathi or Gujarati.
+4. Open **Compare runs** to view latency, cost, outcomes and transcripts. Download HTML or print to PDF.
 
-With Node.js 22 or newer, run the following from the extracted directory. No packages are needed.
+### Try a second agent
 
-```sh
-node example.mjs
-```
+Download the repository and run `node example.mjs` with Node.js 22 or newer. Open http://127.0.0.1:3210/ on the same machine. This also works when browsers restrict local files.
 
-Open http://127.0.0.1:3210/ and click **Demo agent**. Choose **JSON webhook**, enter **Local example** as the agent name and paste `http://127.0.0.1:3210/agent` as the endpoint. Save and run. This second scripted agent fixes the refund wording and uses measured HTTP times. Expect eight passes on a typical local machine. It supports the original text samples only. Stop the server with Ctrl+C.
+Select **Demo agent → JSON webhook**. Name it **Local example**, enter `http://127.0.0.1:3210/agent`, save and run. This local scripted example uses HTTP timing and handles the original text suite. On a typical machine expect eight passes. Select **Compare runs** to see the two fixes. Compare speed only between measured runs.
 
-## Connect your agent
+## Use the CLI
 
-Use a staging agent with external actions disabled. One run can make multiple billable requests and may trigger bookings or other actions if the endpoint is live. Settings apply to future runs. Reloading resets the connection to demo mode.
-
-**JSON webhook** sends a POST per turn with the full conversation so far, starting fresh for each scenario. The agent should respond with JSON containing a nonempty `reply` string.
-
-```json
-{"messages":[{"role":"user","content":"Can I talk to a human?"}]}
-```
-
-```json
-{"reply":"I'll transfer you now."}
-```
-
-To test recorded speech, attach a small audio file (up to 1 MB) to a single-turn scenario. The webhook also receives `audio` as a base64 data URL. Configure your adapter to process the clip and return the agent's spoken reply as text. The customer text is a label in this case. Avoid passing that label to your speech recognizer. Review the source clip in the result. EchoTest cannot verify whether your adapter used the audio.
-
-**OpenAI-compatible chat** sends `{model, messages}` to the full chat completions URL you supply and reads `choices[0].message.content`. Use a non-streaming, text-only endpoint. Configure any business instructions in your agent or adapter.
-
-Use HTTPS or local HTTP on localhost or 127.0.0.1. Redirects are disabled. Optional bearer tokens stay in memory. Browsers require the server to allow your app origin, POST, Content-Type and, if used, Authorization through CORS. If your provider blocks browser calls, use the CLI. Never embed a secret in a public page.
-
-### Test semantics
-
-- Each suite contains 1–100 uniquely named tests with 1–20 customer turns each. See [suite.json](suite.json) for the schema. The language field is a label.
-- Every `include` phrase must occur in the final reply. Each `exclude` phrase must be absent from every reply. Use at least one phrase. Comparisons use Unicode normalization and case-insensitive substrings. Review wording carefully since “not confirmed” contains “confirmed”.
-- `limit` is a per-turn threshold in milliseconds, from 1 to 60000. Latency includes the full HTTP response and JSON parsing. Dashboard average covers completed turns. Each row shows the slowest turn. The waveform is decorative.
-- A broken request, timeout (60 seconds per turn) or invalid response produces an error. Pass rate counts only fully passed scenarios over all attempted scenarios. Runs are sequential.
-
-## Command line and CI
-
-Node.js 22+ runs the shared evaluator without installation. These shell examples use Bash.
+With Node.js 22+, use a source checkout or install the package from GitHub Releases. No runtime dependencies are required.
 
 ```sh
-node cli.mjs --demo > report.json
-# With the example server running in another terminal
-AGENT_URL=http://127.0.0.1:3210/agent node cli.mjs suite.json > report.json
+npm install --save-dev https://github.com/DAKSHAK0/echotest/releases/download/v2.0.0/echotest-2.0.0.tgz
+npx echotest init sample.json
+npx echotest run sample.json --demo --out baseline.json
 ```
 
-Set `AGENT_URL` to your full endpoint. Add `AGENT_MODEL` for chat completions or leave it unset for a webhook. Inject `AGENT_KEY` from a secret manager if required. The runner writes JSON to stdout and exits with 0 when all scenarios pass. Failed checks and errors return a nonzero status. The demo deliberately exits with 1.
-
-**Verify EchoTest** runs offline tests after installing build dependencies and checks that the generated HTML is current on pushes and pull requests. **Evaluate agent** runs manually in GitHub Actions. Configure repository secrets with the environment names above and use a trusted branch. Review the suite first. Uploaded reports are retained for one day and may be accessible to repository readers.
-
-## Data and privacy
-
-Browser storage keeps your suite and up to 20 runs on the current origin, subject to storage quotas. Clips can fill storage quickly. Export before clearing site data. Clear history and restore the sample suite to remove your saved tests and runs. Use synthetic data. Exports, screenshots, CI artifacts and local history can contain full transcripts and clips. Only send data to trusted endpoints. Keep credentials and sensitive reports out of Git.
-
-## Publish on GitHub
-
-Create an empty repository called `echotest`. From the extracted folder, including hidden files, run the following after replacing YOUR_USERNAME.
+The demo intentionally exits with status 1. Use a second terminal with the example server running to compare a passing run in Bash.
 
 ```sh
-git init -b main
-git add .
-git commit -m "Release EchoTest conversation test runner"
-git remote add origin https://github.com/YOUR_USERNAME/echotest.git
-git push -u origin main
+AGENT_URL=http://127.0.0.1:3210/agent npx echotest run sample.json --name Local --out candidate.json
+npx echotest compare baseline.json candidate.json
+npx echotest report candidate.json --baseline baseline.json --out comparison.html
 ```
 
-For a public demo, enable **Settings → Pages → Deploy from a branch → main → / (root)**. The static dashboard will be at `https://YOUR_USERNAME.github.io/echotest/`. Only publish synthetic samples. For real credentials use a trusted local copy or the CLI.
+Use fresh filenames. From the repository root, `node cli.mjs` works in place of `npx echotest`. The [CLI guide](CLI.md) includes OpenAI, compatible providers, AI generation, retry limits, cost rates, example suites and CI exit codes.
 
-## Develop
+## Choose the right test
 
-```sh
-npm ci
-npm test
-npm run build
+| Goal | Where to start |
+| --- | --- |
+| Check phrasing, exact answers, regex, amounts or structured JSON | [Assertions](ASSERTIONS.md) and [sample suite](suite.json) |
+| Draft customer personas, compare meaning or flag unsupported claims against a reference | [Optional AI generator and judge](AI.md) |
+| Measure speech recognition errors, interruptions, silence, noise and first audio | [Voice lab and streaming protocol](VOICE.md) |
+| Compare versions, import JSON, inspect latency and export reports | [Reports](REPORTS.md) |
+| Share snapshots and discuss runs on a private server | [Team workspace](TEAM.md) |
+
+### Connect a staging endpoint
+
+For a text webhook EchoTest posts the conversation so far as `{"messages":[{"role":"user","content":"Are you open?"}]}`. Return `{"reply":"We open at 9."}`. Every scenario starts fresh. A single-turn recorded clip instead sends `{"messages":[],"audio":"data:audio/wav;base64,…"}` to keep the reference transcript hidden. Return a `transcript` alongside `reply` for word error checks. The browser editor accepts percentages, while JSON uses ratios.
+
+Chat mode sends `{model, messages}` to a full non-streaming chat completions URL. Configure business instructions on the agent or adapter. Use HTTPS or local HTTP. Browser requests need CORS support. Use the CLI when CORS blocks access. Each retry repeats the full conversation and can repeat charges or actions. Keep live booking, payment and messaging tools disabled.
+
+The voice lab uses local echo by default. Live streaming needs an adapter implementing the documented WebSocket protocol. A phone carrier connection is outside the project. AI scoring depends on the quality of the reference and model. Inspect failures manually. Costs include only available agent pricing and can exclude judge, speech and generation fees.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Dashboard --> Engine
+  CLI --> Engine
+  Engine --> Demo
+  Engine --> Webhook
+  Engine --> Chat
+  Engine --> Checks
+  Checks --> Judge[Optional AI judge]
+  Engine --> Reports
+  Dashboard --> IndexedDB
+  Dashboard --> Voice[Voice lab]
+  Voice --> Streaming[WebSocket adapter]
+  Dashboard --> Team[Optional team server]
 ```
 
-Edit `shell.html`, `style.css`, `app.js`, `engine.mjs` or `suite.json`, rebuild and commit the generated `index.html`. Existing local data takes priority over updated defaults. Use **Restore sample suite** to load new defaults. [Project plan](PLAN.md) covers scope and possible contributions.
+## Privacy and maintenance
 
-MIT licensed. Lucide icons (ISC and MIT) and Inter (OFL) have their license notices embedded in the generated HTML.
+Use synthetic samples. Agent and AI settings are session-only. IndexedDB holds the suite and up to 100 runs in this browser. Clear history and restore samples to remove saved tests and runs. Team sharing, exports and CI artifacts can include raw replies or audio. Use the CLI or a trusted local copy for private work. See [Security](SECURITY.md).
+
+`npm ci`, `npm test` and `npm run build` install development tools, test the project and regenerate the portable dashboard. Commit the generated HTML with browser changes. The manual **Evaluate agent** workflow uses repository secrets `AGENT_URL`, optional `AGENT_KEY` and optional `AGENT_MODEL`. Run on a trusted branch with public-safe fixtures only. CI artifacts can be readable by others.
+
+[Contributing](CONTRIBUTING.md) · [Roadmap](PLAN.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE). Lucide and Inter licenses are embedded in the HTML.

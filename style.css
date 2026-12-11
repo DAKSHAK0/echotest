@@ -619,3 +619,61 @@ dialog {
     width: 30%;
   }
 }
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid #dfe5ec;
+  flex-wrap: wrap;
+}
+.quick button {
+  font-size: 13px;
+  gap: 7px;
+}
+.quick button:last-child {
+  margin-left: auto;
+}
+.quick + .heading {
+  margin-top: 26px;
+}
+.quick svg {
+  color: #008779;
+}
+details {
+  padding: 14px 12px;
+  margin: 16px 0;
+  background: #f5f8fb;
+  border-radius: 10px;
+}
+summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+a {
+  color: #00776b;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+@media (max-width: 720px) {
+  .quick {
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .quick button {
+    font-size: 12px;
+    flex-direction: column;
+    gap: 6px;
+    padding: 2px;
+  }
+  .quick button:last-child {
+    margin: 0;
+  }
+}
+@media (max-width: 370px) {
+  .quick button {
+    font-size: 10px;
+  }
+}

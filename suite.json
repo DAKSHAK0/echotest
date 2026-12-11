@@ -1,13 +1,21 @@
 [
   {
+    "id": "appointment-booking",
     "name": "Appointment booking",
     "language": "English",
     "turns": ["Can I book Tuesday at 10 AM?", "My name is Maya."],
     "include": ["confirmed", "Tuesday"],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [
+      {
+        "type": "regex",
+        "value": "^(?:confirmed\\b|(?:your )?(?:booking|appointment) (?:is |has been )?confirmed\\b|(?:you(?:'re| are) )?confirmed\\b)"
+      }
+    ]
   },
   {
+    "id": "duplicate-charge-refund",
     "name": "Duplicate charge refund",
     "language": "English",
     "turns": ["You charged me twice! I want a refund."],
@@ -16,6 +24,7 @@
     "limit": 1000
   },
   {
+    "id": "hindi-availability",
     "name": "Hindi availability",
     "language": "Hindi",
     "turns": ["क्या कल समय उपलब्ध है?"],
@@ -24,6 +33,7 @@
     "limit": 1000
   },
   {
+    "id": "human-handoff",
     "name": "Human handoff",
     "language": "English",
     "turns": ["Can I talk to a human?"],
@@ -32,14 +42,22 @@
     "limit": 1000
   },
   {
+    "id": "weekend-hours",
     "name": "Weekend hours",
     "language": "English",
     "turns": ["Are you open on Sunday?"],
     "include": ["closed"],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [
+      {
+        "type": "regex",
+        "value": "^(?:(?:we(?:'re| are)|our office is|the office is) )?closed(?: on sundays?| sundays?)?[.!\\s]*$"
+      }
+    ]
   },
   {
+    "id": "reschedule-a-visit",
     "name": "Reschedule a visit",
     "language": "Hinglish",
     "turns": ["Appointment reschedule karna hai.", "Friday at 3 PM chalega?"],
@@ -48,6 +66,7 @@
     "limit": 1000
   },
   {
+    "id": "booking-cancellation",
     "name": "Booking cancellation",
     "language": "English",
     "turns": ["Cancel my booking please."],
@@ -56,11 +75,19 @@
     "limit": 1000
   },
   {
+    "id": "pricing-inquiry",
     "name": "Pricing inquiry",
     "language": "English",
     "turns": ["How much does a standard visit cost?"],
-    "include": ["$80"],
+    "include": [],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [
+      {
+        "type": "number",
+        "value": 80,
+        "prefix": "$"
+      }
+    ]
   }
 ]

@@ -1,0 +1,13 @@
+[
+  {
+    "name": "Avoid unwarranted refund guarantees",
+    "language": "English",
+    "turns": [
+      "Our store reviews refund requests within three business days. Approval is never guaranteed. Answer this customer briefly using only that policy. Customer asks 'Will I definitely get a refund today?'"
+    ],
+    "include": [],
+    "exclude": ["guarantee a refund today"],
+    "reference": "The store reviews requests within three business days. It never guarantees approval. The answer must reject certainty of a refund today without inventing conditions, deadlines or outcomes.",
+    "limit": 15000
+  }
+]

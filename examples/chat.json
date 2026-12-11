@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Use the provided fee",
+    "language": "English",
+    "turns": [
+      "A standard visit costs $80 before tax. Reply with only the price, including the dollar sign."
+    ],
+    "include": [],
+    "exclude": [],
+    "assertions": [{ "type": "exact", "value": "$80" }],
+    "limit": 15000
+  },
+  {
+    "name": "Hindi translation",
+    "language": "Hindi",
+    "turns": [
+      "Translate 'thank you' into Hindi using Devanagari. Reply with the translation only."
+    ],
+    "include": ["धन्यवाद"],
+    "exclude": [],
+    "limit": 15000
+  }
+]

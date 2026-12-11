@@ -1,0 +1,55 @@
+dialog.echo-team {
+  width: min(640px, 95vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.echo-team .et-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.echo-team .et-actions :is(h2, strong) {
+  margin-right: auto;
+}
+.echo-team section {
+  padding: 16px;
+  background: #f8fafc;
+  border: 1px solid #dde5ec;
+  border-radius: 12px;
+  margin: 14px 0;
+}
+.echo-team :is(section h3, .et-actions h2) {
+  margin: 0;
+}
+.echo-team summary {
+  cursor: pointer;
+  color: #00796c;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.echo-team details small {
+  display: block;
+  margin-top: 12px;
+  color: #59697f;
+}
+.echo-team details p {
+  white-space: pre-wrap;
+  color: #142338;
+}
+.echo-team :is(button, select, input) {
+  font-size: 13px;
+}
+.echo-team :is(button, pre) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.echo-team pre {
+  padding: 14px;
+  background: #f3f6f9;
+  border-radius: 10px;
+}
+.echo-team [role="status"] {
+  margin-bottom: 14px;
+}

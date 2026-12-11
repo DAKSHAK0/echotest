@@ -1,3 +1,12 @@
+import defaults from "./suite.json";
+import { validate, endpoint, evaluate, evaluateWithRetry } from "./engine.mjs";
+import { openStorage } from "./storage.mjs";
+import { generateScenarios } from "./ai.mjs";
+import { openTeam } from "./team.mjs";
+import { openVoiceLab } from "./voice.mjs";
+import { openReports } from "./reports.mjs";
+const icons = __ICONS__;
+let ai, storage;
 const $ = (q) => document.querySelector(q),
   main = $("main"),
   modal = $("dialog");
@@ -27,22 +36,33 @@ function notice(msg) {
   timer = setTimeout(() => ($("#toast").textContent = ""), 4500);
 }
 try {
-  const data = JSON.parse(localStorage.getItem("echo1"));
+  storage = await openStorage();
+  const saved = await storage.read();
+  const data = saved || JSON.parse(localStorage.getItem("echo1"));
   if (data) {
     suite = validate(data.suite);
     runs = data.runs;
+    if (!saved) {
+      // Give existing users the corrected sample assertions without changing custom tests.
+      const legacy = defaults.map(({ id, assertions, ...s }) => s);
+      legacy[7].include = ["$80"];
+      if (JSON.stringify(suite) === JSON.stringify(legacy))
+        suite = structuredClone(defaults);
+      await storage.write({ suite, runs });
+      localStorage.removeItem("echo1");
+    }
   }
 } catch {
-  notice("Local data unavailable. Using defaults.");
+  notice("Couldn't restore browser storage. Export changes before leaving.");
 }
 function save() {
-  try {
-    localStorage.setItem("echo1", JSON.stringify({ suite, runs }));
-  } catch {
-    notice("Browser storage full or disabled. Export before closing.");
-  }
+  if (!storage) return notice("Storage disabled. Export before closing.");
+  storage
+    .write({ suite, runs })
+    .catch(() => notice("Storage full or unavailable. Export before closing."));
 }
 const sample = {
+  demo: true,
   name: "Demo agent",
   date: null,
   results: await Promise.all(defaults.map((s) => evaluate(s))),
@@ -55,7 +75,7 @@ const rate = (r) =>
       r.results.length,
   );
 const marker = (s) =>
-  `<span class="pill ${s}">${icon(s === "Passed" ? "CircleCheck" : "CircleX", 15)}${s}</span>`;
+  `<span class="pill ${s}">${icon(s === "Passed" ? "CircleCheck" : "CircleX", 15)}${esc(s)}</span>`;
 const wave = Array.from({ length: 139 }, (_, i) => {
   const h =
     3 +
@@ -93,6 +113,79 @@ function table() {
     ? `<table><thead><tr>${["Scenario", "Language", "Status", "Peak latency", "Checks", ""].map((x) => "<th>" + x + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>`
     : '<p class="empty">No matching results.</p>';
 }
+
+function aiSettings() {
+  show(
+    "AI settings",
+    `<p>Optional chat completions endpoint. Generation sends your business description. Judging sends the reference, final prompt and reply. Use synthetic data. Calls can incur charges.</p>
+    ${input("Chat completions URL", "url", ai?.url, "url")}
+    ${input("Model ID", "model", ai?.model)}
+    ${input("Bearer token (optional)", "key", ai?.key, "password", 'autocomplete="off"')}
+    <p>Settings expire on reload.</p>${ai ? btn("forget", "Disconnect AI", "X", "bare") : ""}`,
+    "Save AI settings",
+    (d) => {
+      ai = { ...d, url: endpoint(d.url) };
+      notice("AI enabled for generation and reference checks.");
+    },
+  );
+}
+function generate() {
+  show(
+    "Generate scenarios",
+    `<label>Business and customer goals<textarea required name="description" placeholder="A dental clinic accepting weekday bookings" rows="3" maxlength="1000"></textarea></label>
+  <label>Language<select name="language">${["English", "Hindi", "Hinglish", "Tamil", "Bengali", "Marathi", "Gujarati"].map((l) => "<option>" + l + "</option>").join("")}</select></label>
+  ${input("Scenarios", "count", 3, "number", 'required min="1" max="10"')}
+  <label>Generator<select name="mode"><option value="local">Offline templates</option><option value="ai" ${ai ? "" : "disabled"}>AI model ${ai ? "" : "· connect in AI settings"}</option></select></label>
+  <p>Adds editable scenarios to your suite. Review expectations before running.</p>`,
+    "Generate",
+    async (d) => {
+      const abort = new AbortController();
+      modal.addEventListener("close", () => abort.abort(), { once: true });
+      const list = await generateScenarios(
+        d.description,
+        d.language,
+        Number(d.count),
+        d.mode === "ai" ? ai : undefined,
+        abort.signal,
+      );
+      abort.signal.throwIfAborted();
+      const names = new Set(suite.map((s) => s.name));
+      for (const s of list) {
+        const base = s.name;
+        let i = 2;
+        while (names.has(s.name)) s.name = base + " (" + i++ + ")";
+        names.add(s.name);
+        s.id = crypto.randomUUID();
+      }
+      suite = validate([...suite, ...list]);
+      save();
+      tab = 1;
+      notice("Added " + list.length + " scenarios");
+    },
+  );
+}
+function toolsBar() {
+  return `<div class="quick">${btn("reports", "Compare runs", "ChartNoAxesCombined", "bare")}
+ ${btn("voice", "Voice lab", "Mic", "bare")}
+ ${btn("generate", "Generate", "Sparkles", "bare")}
+ ${btn("ai", ai ? "AI connected" : "AI settings", "BrainCircuit", "bare")}
+ ${btn("team", "Team", "Users", "bare")}</div>`;
+}
+function extraChecks(s) {
+  return `<details ${s.assertions?.length || s.reference ? "open" : ""}><summary>Advanced checks</summary>
+ <label>Assertions · JSON array<textarea name="assertions" spellcheck="false" rows="6" placeholder='[{"type":"number","prefix":"$","value":80}]'>${esc(s.assertions ? JSON.stringify(s.assertions, null, 2) : "")}</textarea></label>
+ <p>Use exact, regex, number or json with a value. JSON fields also require a path. <a href="https://github.com/DAKSHAK0/echotest/blob/main/ASSERTIONS.md" target="_blank" rel="noopener">See examples</a></p>
+ <label>Reference answer · optional AI judge<textarea name="reference" rows="2">${esc(s.reference || "")}</textarea></label>
+ <p>A reference enables similarity and unsupported claim checks using AI settings.</p>
+ ${input("Maximum word error rate (%) · optional for audio", "wer", s.maxWer == null ? "" : s.maxWer * 100, "number", 'min="0" step="any"')}
+ </details>`;
+}
+function resultMeta(r) {
+  return `<p>${[r.attempts > 1 ? r.attempts + " attempts" : "", Number.isFinite(r.costUsd) ? "$" + r.costUsd.toFixed(6) : "", Number.isFinite(r.wer) ? (r.wer * 100).toFixed(1) + "% word error rate" : ""].filter(Boolean).join(" · ")}</p>
+ ${r.transcript ? "<p>Transcript · " + esc(r.transcript) + "</p>" : ""}
+ ${r.scenario.personality ? "<p>Customer · " + esc(r.scenario.personality) + "</p>" : ""}`;
+}
+
 function render() {
   $("#brand").innerHTML = `<i>${icon("AudioLines", 25)}</i>EchoTest`;
   $("nav").innerHTML = tabs
@@ -129,30 +222,43 @@ function render() {
         ? " · Simulated responses and latency"
         : ""),
     suite.length + " scenarios · Changes apply to the next run",
-    "Last 20 runs stored in this browser",
+    "Last 100 runs stored in this browser",
   ][tab];
   main.innerHTML =
-    `<div class="heading"><div><h1>${["Test dashboard", "Scenarios", "Run history"][tab]}</h1><p>${esc(desc)}</p></div><div class="tools">${[btn("report", "Export report", "Download") + runButton, btn("import", "Import", "Upload") + btn("suite", "Export", "Download") + btn("new", "New scenario", "Plus", "primary"), btn("clear", "Clear history", "Trash2") + runButton][tab]}</div></div>` +
+    `${toolsBar()}<div class="heading"><div><h1>${["Test dashboard", "Scenarios", "Run history"][tab]}</h1><p>${esc(desc)}</p></div><div class="tools">${[btn("report", "Export report", "Download") + runButton, btn("import", "Import", "Upload") + btn("suite", "Export", "Download") + btn("new", "New scenario", "Plus", "primary"), btn("clear", "Clear history", "Trash2") + runButton][tab]}</div></div>` +
     [
       dashboard(),
-      `<section class="panel">${suite.map((s, i) => `<div class="line">${scenarioTitle(s)}<span>${esc(s.language)} · ${s.audio ? "Audio" : s.turns.length + " turn(s)"} · ${s.limit} ms</span>${btn("edit:" + i, "", "Pencil", "bare", "Edit " + s.name)}${btn("delete:" + i, "", "Trash2", "bare", "Delete " + s.name)}</div>`).join("")}</section><br>${btn("reset", "Restore sample suite", "RefreshCw")}`,
+      `<section class="panel">${suite.map((s, i) => `<div class="line">${scenarioTitle(s)}<span>${esc(s.language)} · ${s.audio ? "Audio" : s.turns.length + " turn(s)"} · ${s.limit} ms${s.reference ? " · AI" : ""}</span>${btn("edit:" + i, "", "Pencil", "bare", "Edit " + s.name)}${btn("delete:" + i, "", "Trash2", "bare", "Delete " + s.name)}</div>`).join("")}</section><br>${btn("reset", "Restore sample suite", "RefreshCw")}`,
       `<section class="panel">${[...runs, sample].map((r, i) => `<div class="line"><strong>${esc(r.name)}</strong><span>${date(r)} · ${r.results.length} tests · ${rate(r)}% passed</span>${btn("view:" + i, "View", "ChevronRight")}</div>`).join("")}</section>`,
     ][tab];
   if (tab === 0) table();
-  main.innerHTML += "<footer>EchoTest · Local workspace</footer>";
+  main.innerHTML +=
+    '<footer>EchoTest 2.0 · Local workspace · <a href="https://github.com/DAKSHAK0/echotest">GitHub</a></footer>';
 }
 function show(title, html, submit, action) {
   modal.innerHTML = `<form><div class="row"><h2>${esc(title)}</h2>${btn("close", "", "X", "bare", "Close")}</div>${html}<p id="error"></p>${submit ? `<button class="primary">${submit}</button>` : ""}</form>`;
   modal.showModal();
   modal.scrollTop = 0;
-  $("form").onsubmit = async (e) => {
+  const form = modal.querySelector("form");
+  form.onsubmit = async (e) => {
     e.preventDefault();
+    const button = form.querySelector("button.primary");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = "Working…";
+
     try {
       await action(Object.fromEntries(new FormData(e.target)));
-      modal.close();
-      render();
+      if (form.isConnected) {
+        modal.close();
+        render();
+      }
     } catch (err) {
-      $("#error").textContent = err.message;
+      if (form.isConnected) {
+        $("#error").textContent = err.message;
+        button.disabled = false;
+        button.textContent = submit;
+      }
     }
   };
 }
@@ -168,10 +274,10 @@ function detail(i) {
   show(
     s.name,
     `${marker(status)} <p>${esc(s.language)} · ${esc(current.name)}</p>
-<h3>Checks</h3>${error ? `<p class="bad">${esc(error)}. Check connectivity, endpoint format and CORS settings.</p>` : ""}
+${resultMeta(current.results[i])}<h3>Checks</h3>${error ? `<p class="bad">${esc(error)}. Check connectivity, endpoint format and CORS settings.</p>` : ""}
 ${checks.map((c) => `<p class="check ${c.ok ? "good" : "bad"}">${icon(c.ok ? "CircleCheck" : "CircleX")}${esc(c.label)}</p>`).join("")}
 <h3>Conversation</h3>${s.audio ? `<audio controls src="${esc(s.audio)}"></audio>` : ""}
-${messages.map((m, j) => `<article class="${m.role}"><small>${j % 2 ? "Agent · " + times[(j - 1) / 2] + " ms" : "Customer"}</small><div>${esc(m.content)}</div></article>`).join("")}`,
+${messages.map((m, j) => `<article class="${esc(m.role)}"><small>${j % 2 ? "Agent · " + times[(j - 1) / 2] + " ms" : "Customer"}</small><div>${esc(m.content)}</div></article>`).join("")}`,
   );
 }
 
@@ -185,11 +291,19 @@ function config() {
 ${input("Full endpoint URL", "url", cfg.url, "url")}
 ${input("Model ID", "model", cfg.model)}
 ${input("Bearer token (optional)", "key", cfg.key, "password", 'autocomplete="off"')}
+${input("Retries on failure", "retries", cfg.retries ?? 0, "number", 'min="0" max="3" required')}
+<p>Retries repeat the full scenario and can repeat real actions or charges.</p>
+${input("Input USD per million tokens", "inputPrice", cfg.inputPrice, "number", 'min="0" step="any"')}
+${input("Output USD per million tokens", "outputPrice", cfg.outputPrice, "number", 'min="0" step="any"')}
 <p>Use only trusted endpoints. Running sends all suite prompts and clips to this URL. Settings stay in memory until reload. Browser requests require CORS.</p></div>`,
     "Save settings",
     (d) => {
       if (d.type !== "demo") {
         d.url = endpoint(d.url);
+        d.retries = Number(d.retries);
+        for (const key of ["inputPrice", "outputPrice"])
+          if (d[key]) d[key] = Number(d[key]);
+          else delete d[key];
         if (suite.some((s) => s.audio) && d.type === "chat")
           throw Error("Use a webhook for audio.");
       }
@@ -201,7 +315,7 @@ ${input("Bearer token (optional)", "key", cfg.key, "password", 'autocomplete="of
   sel.value = cfg.type || "demo";
   sel.onchange = () => {
     $("#remote").hidden = sel.value === "demo";
-    for (const el of modal.querySelectorAll("input"))
+    for (const el of modal.querySelectorAll("#remote input"))
       el.disabled = $("#remote").hidden;
     const m = $("[name=model]");
     m.disabled = m.parentElement.hidden = sel.value !== "chat";
@@ -224,7 +338,8 @@ function edit(i) {
       box("turns", "Customer turns · one per line") +
       box("include", "Final reply must contain · one phrase per line") +
       box("exclude", "All replies must avoid · one phrase per line") +
-      "<p>Enter at least one phrase. Matching ignores case.</p>" +
+      "<p>Use at least one phrase or advanced check. Phrase matching ignores case.</p>" +
+      extraChecks(s) +
       input(
         "Maximum latency per turn (ms)",
         "limit",
@@ -241,6 +356,8 @@ function edit(i) {
           .map((x) => x.trim())
           .filter(Boolean);
       const next = {
+        id: s.id || crypto.randomUUID(),
+        ...(s.personality ? { personality: s.personality } : {}),
         name: d.name.trim(),
         language: d.language.trim(),
         limit: Number(d.limit),
@@ -248,6 +365,9 @@ function edit(i) {
         include: lines("include"),
         exclude: lines("exclude"),
       };
+      if (d.assertions.trim()) next.assertions = JSON.parse(d.assertions);
+      if (d.reference.trim()) next.reference = d.reference.trim();
+      if (d.wer !== "") next.maxWer = Number(d.wer) / 100;
       if (s.audio && !d.remove) next.audio = s.audio;
       if (d.audio.size) {
         if (d.audio.size > 1000000) throw Error("Clip exceeds 1 MB.");
@@ -282,6 +402,8 @@ function openRun(r) {
   render();
 }
 async function run() {
+  if (suite.some((s) => s.reference) && !ai)
+    return notice("Connect AI in AI settings before running reference checks.");
   controller = new AbortController();
   progress = 0;
   tab = 0;
@@ -290,7 +412,11 @@ async function run() {
   try {
     for (const s of suite) {
       results.push(
-        await evaluate(s, { ...cfg, animate: true }, controller.signal),
+        await evaluateWithRetry(
+          s,
+          { ai, ...cfg, animate: true },
+          controller.signal,
+        ),
       );
       progress++;
       render();
@@ -301,7 +427,7 @@ async function run() {
       name: cfg.name || "Demo agent",
       demo: !cfg.url,
     };
-    runs = [r, ...runs].slice(0, 20);
+    runs = [r, ...runs].slice(0, 100);
     save();
     openRun(r);
     notice("Run complete · " + rate(r) + "% passed");
@@ -317,6 +443,7 @@ async function run() {
   }
 }
 document.addEventListener("input", (e) => {
+  if (!main.contains(e.target)) return;
   if (e.target.id === "search") {
     query = e.target.value;
     table();
@@ -328,12 +455,46 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
-  if (!el) return;
+  if (!el || (el.closest("dialog") && el.closest("dialog") !== modal)) return;
   const [act, num] = el.dataset.action.split(":"),
     i = Number(num);
   if (controller && act !== "stop")
     return notice("Stop the current run first.");
   switch (act) {
+    case "ai":
+      aiSettings();
+      break;
+    case "forget":
+      ai = undefined;
+      modal.close();
+      render();
+      break;
+    case "generate":
+      generate();
+      break;
+    case "reports":
+      openReports([...runs, sample]);
+      break;
+    case "voice":
+      openVoiceLab();
+      break;
+    case "team":
+      openTeam({
+        suite,
+        runs,
+        onSuite: (list) => {
+          suite = validate(list);
+          tab = 1;
+          save();
+          render();
+        },
+        onRun: (r) => {
+          runs = [r, ...runs].slice(0, 100);
+          save();
+          openRun(r);
+        },
+      });
+      break;
     case "tab":
       tab = i;
       render();

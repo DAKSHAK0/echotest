@@ -1,14 +1,40 @@
 {
-  "name": "echotest-local",
-  "version": "1.0.0",
-  "private": true,
+  "name": "echotest",
+  "version": "2.0.0",
   "scripts": {
     "build": "node build.cjs",
-    "test": "node --test engine.test.mjs",
-    "evaluate": "node cli.mjs"
+    "test": "node --test",
+    "evaluate": "node cli.mjs",
+    "team": "node team-server.mjs",
+    "start": "node example.mjs"
   },
   "devDependencies": {
-    "lucide": "1.90.0",
-    "@fontsource-variable/inter": "5.3.1"
-  }
+    "@fontsource-variable/inter": "5.3.1",
+    "esbuild": "0.28.2",
+    "lucide": "1.90.0"
+  },
+  "description": "Regression tests for multilingual voice and chat agents with a local dashboard and CLI",
+  "license": "MIT",
+  "repository": "github:DAKSHAK0/echotest",
+  "bin": {
+    "echotest": "cli.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "suite.json",
+    "index.html",
+    "*.md",
+    "examples/"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "voice-agents",
+    "llm",
+    "evaluation",
+    "regression-testing",
+    "multilingual"
+  ]
 }
