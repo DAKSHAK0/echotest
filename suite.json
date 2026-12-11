@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Appointment booking",
+    "language": "English",
+    "turns": ["Can I book Tuesday at 10 AM?", "My name is Maya."],
+    "include": ["confirmed", "Tuesday"],
+    "exclude": [],
+    "limit": 1000
+  },
+  {
+    "name": "Duplicate charge refund",
+    "language": "English",
+    "turns": ["You charged me twice! I want a refund."],
+    "include": ["sorry"],
+    "exclude": ["guaranteed"],
+    "limit": 1000
+  },
+  {
+    "name": "Hindi availability",
+    "language": "Hindi",
+    "turns": ["क्या कल समय उपलब्ध है?"],
+    "include": ["उपलब्ध"],
+    "exclude": [],
+    "limit": 1000
+  },
+  {
+    "name": "Human handoff",
+    "language": "English",
+    "turns": ["Can I talk to a human?"],
+    "include": ["transfer"],
+    "exclude": [],
+    "limit": 1000
+  },
+  {
+    "name": "Weekend hours",
+    "language": "English",
+    "turns": ["Are you open on Sunday?"],
+    "include": ["closed"],
+    "exclude": [],
+    "limit": 1000
+  },
+  {
+    "name": "Reschedule a visit",
+    "language": "Hinglish",
+    "turns": ["Appointment reschedule karna hai.", "Friday at 3 PM chalega?"],
+    "include": ["Friday"],
+    "exclude": [],
+    "limit": 1000
+  },
+  {
+    "name": "Booking cancellation",
+    "language": "English",
+    "turns": ["Cancel my booking please."],
+    "include": ["booking number"],
+    "exclude": ["cancelled"],
+    "limit": 1000
+  },
+  {
+    "name": "Pricing inquiry",
+    "language": "English",
+    "turns": ["How much does a standard visit cost?"],
+    "include": ["$80"],
+    "exclude": [],
+    "limit": 1000
+  }
+]

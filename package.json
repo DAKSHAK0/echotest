@@ -1,0 +1,14 @@
+{
+  "name": "echotest-local",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test engine.test.mjs",
+    "evaluate": "node cli.mjs"
+  },
+  "devDependencies": {
+    "lucide": "1.90.0",
+    "@fontsource-variable/inter": "5.3.1"
+  }
+}
