@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 const html = await readFile(new URL("index.html", import.meta.url));
 const replies = new Map([
   ["Can I book Tuesday at 10 AM?", "What's your name?"],
-  ["My name is Maya.", "Confirmed for Tuesday, Maya."],
+  ["My name is Maya.", "Confirmed for Tuesday at 10 AM, Maya."],
   [
     "You charged me twice! I want a refund.",
     "I'm sorry. I'll check the charges.",

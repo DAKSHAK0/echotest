@@ -677,3 +677,56 @@ button:disabled {
     font-size: 10px;
   }
 }
+.Flaky {
+  color: #915200;
+  background: #fff2d5;
+}
+#persist:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: #fff7d6;
+}
+#persist button {
+  font-size: 13px;
+}
+.quick {
+  gap: 20px;
+}
+.hero:has(div:nth-of-type(6)) .wave {
+  width: 22%;
+}
+details pre {
+  overflow: auto;
+}
+@media (max-width: 980px) {
+  .quick {
+    gap: 10px;
+    justify-content: space-between;
+  }
+  .quick button:last-child {
+    margin-left: 0;
+  }
+}
+@media (max-width: 800px) {
+  .quick button {
+    flex: 1 0 22%;
+    gap: 4px;
+    font-size: 12px;
+    flex-direction: column;
+  }
+  .quick {
+    gap: 8px;
+  }
+  .hero {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 400px) {
+  .quick button {
+    font-size: 11px;
+    white-space: normal;
+  }
+}

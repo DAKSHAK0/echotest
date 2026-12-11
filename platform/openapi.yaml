@@ -1,0 +1,190 @@
+openapi: 3.1.0
+info:
+  title: EchoTest Platform
+  version: 2.1.0
+  description: >
+    Workspace-scoped asynchronous text runs. Use a configured API token or OIDC
+    token. Each identity can make 120 requests per minute per server instance.
+    Submission also consumes a workspace daily turn allowance.
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Database reachable
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/runs:
+    post:
+      operationId: submit
+      summary: Submit a text suite as runner or admin
+      description: >
+        Body limit 4 MiB. Reuse a key only with the identical ordered scenarios
+        and repeat count. Conflicting submissions return 409. Audio and reference
+        checks return 422. Exceeding the daily turn budget returns 429.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, pattern: '^[A-Za-z0-9._-]{8,128}$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [schemaVersion, scenarios]
+              properties:
+                schemaVersion: {type: integer, const: 2}
+                repeat: {type: integer, minimum: 1, maximum: 20, default: 1}
+                scenarios:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/Scenario'}
+      responses:
+        '202':
+          description: Job accepted or previously submitted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/runs/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getRun
+      summary: Fetch job and available report
+      responses:
+        '200':
+          description: Current job
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Job'}
+                  - type: object
+                    properties:
+                      created: {type: string, format: date-time}
+                      finished: {type: [string, 'null'], format: date-time}
+                      report:
+                        type: [object, 'null']
+                        properties:
+                          schemaVersion: {type: integer, const: 2}
+                          demo: {type: boolean}
+                          name: {type: string}
+                          date: {type: string, format: date-time}
+                          results:
+                            type: array
+                            items: {type: object}
+                          gate:
+                            type: object
+                            properties:
+                              passed: {type: boolean}
+                              failures: {type: array, items: {type: string}}
+                              metrics: {type: object}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteRun
+      summary: Delete a queued or terminal job as admin
+      responses:
+        '200':
+          description: Job deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/metrics:
+    get:
+      operationId: metrics
+      responses:
+        '200':
+          description: Workspace job counts by state
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        state: {$ref: '#/components/schemas/State'}
+                        count: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /v1/audit:
+    get:
+      operationId: audit
+      summary: Fetch up to 100 recent workspace events as admin
+      responses:
+        '200':
+          description: Newest events first
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  properties:
+                    actor: {type: string}
+                    action: {type: string}
+                    job: {type: [string, 'null'], format: uuid}
+                    created: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+  responses:
+    Error:
+      description: Request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+  schemas:
+    State:
+      type: string
+      enum: [queued, running, passed, blocked, failed, interrupted]
+    Job:
+      type: object
+      required: [id, state]
+      properties:
+        id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/State'}
+    Scenario:
+      type: object
+      description: Supply at least one required phrase, exclusion or assertion.
+      required: [name, language, turns, include, exclude, limit]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        language: {type: string}
+        turns:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: {type: string}
+        include: {type: array, items: {type: string}}
+        exclude: {type: array, items: {type: string}}
+        limit: {type: integer, minimum: 1, maximum: 60000}
+        assertions: {type: array, items: {type: object}}

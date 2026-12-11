@@ -1,3 +1,4 @@
+import { voiceMetrics } from "./voice-metrics.mjs";
 // Keep the scoring functions independent of browser APIs for CLI evaluation.
 function words(text) {
   if (typeof text !== "string" || text.length > 20000)
@@ -220,19 +221,23 @@ const markup = `
 <p>Read a prompt aloud, pause for a reply, then speak over it to test interruptions. Wear headphones.</p>
 <fieldset>
 <div class="vl-grid">
-<label>Connection<select id="vl-mode"><option value="local">Local echo</option><option value="remote">Streaming agent</option></select></label>
+<label>Connection<select id="vl-mode"><option value="local">Local echo</option><option value="remote">Streaming agent</option><option value="openai">OpenAI Realtime</option><option value="livekit">LiveKit</option><option value="vapi">Vapi</option><option value="retell">Retell</option><option value="elevenlabs">ElevenLabs</option><option value="elevenlabs">ElevenLabs</option></select></label>
 <label>Prompt language<select id="vl-lang">${presets.map(([name], i) => '<option value="' + i + '">' + name + "</option>").join("")}</select></label>
 </div>
 <div id="vl-remote" hidden><label>Agent WebSocket URL<input id="vl-url" type="url" placeholder="wss://example.org/voice"></label></div>
 <label>Reference transcript<textarea id="vl-reference" maxlength="5000" rows="2"></textarea></label>
-<div class="vl-grid"><label>Added white noise<select id="vl-noise"><option value="0">Off</option><option value="0.008">Low</option><option value="0.035">High</option></select></label>
+<div id="vl-processing" class="vl-grid"><label>Added white noise<select id="vl-noise"><option value="0">Off</option><option value="0.008">Low</option><option value="0.035">High</option></select></label>
 <label>End of turn<select id="vl-pause"><option value="350">350 ms silence</option><option value="650" selected>650 ms silence</option><option value="1200">1.2 s silence</option></select></label></div>
+<div id="vl-native" hidden><p id="vl-setup"></p><label><input type="checkbox" id="vl-consent"> I agree to stream my microphone to this provider. Charges and recording policies may apply.</label></div>
 </fieldset>
 <p id="vl-privacy"></p>
 <div class="vl-controls"><button class="primary" id="vl-start">Start microphone</button><button id="vl-test">Test tone</button><button id="vl-cut" disabled>Interrupt</button><button id="vl-stop" disabled>Stop</button></div>
 <meter id="vl-level" aria-label="Input volume" value="0" min="0" max="1"></meter>
 <p role="status" id="vl-status">Ready</p>
-<div class="vl-results"><div>First audio<strong id="vl-first">—</strong></div><div>Interruptions<strong id="vl-count">0</strong></div><div>Word error rate<strong id="vl-wer">—</strong></div></div>
+<div class="vl-results"><div><span id="vl-firstName">First audio</span><strong id="vl-first">—</strong></div><div>Interruptions<strong id="vl-count">0</strong></div><div>Word error rate<strong id="vl-wer">—</strong></div></div>
+<div class="vl-results vl-stats"><div>Input silence<strong id="vl-silence">—</strong></div><div>Longest quiet<strong id="vl-longest">—</strong></div><div><span id="vl-dropname">Audio gaps</span><strong id="vl-drops">—</strong></div></div>
+<p id="vl-breakdown">Session timing and interruption counts contain no recordings.</p>
+<button id="vl-export" disabled>Export metrics</button>
 <label>Recognized transcript<textarea id="vl-actual" maxlength="5000" rows="2" placeholder="Paste a transcript to calculate word error rate"></textarea></label>
 <p id="vl-reply"></p>
 <details id="vl-recognizer">
@@ -245,7 +250,7 @@ const markup = `
 <button disabled id="vl-send">Send recording and transcribe</button>
 <p id="vl-progress" role="status"></p>
 </details>
-<p>First audio measures time from end-of-turn signal to the first received audio frame. Lower word error rates indicate a closer match.</p>
+<p id="vl-explain">First audio measures time from end-of-turn signal to the first received audio frame. Lower word error rates indicate a closer match.</p>
 `;
 
 export function openVoiceLab() {
@@ -311,25 +316,157 @@ export function openVoiceLab() {
   };
   get("lang").onchange();
   const remote = () => get("mode").value === "remote";
+  const native = () => !["local", "remote"].includes(get("mode").value);
+  let summary;
+  function showMetrics() {
+    if (!session) return;
+    const m = (summary = session.metrics.summary());
+    const val = (v, unit = "") => (v == null ? "—" : v + unit);
+    get("silence").textContent = val(m.silencePct, "%");
+    get("longest").textContent = val(m.longestSilenceMs, " ms");
+    get("drops").textContent =
+      m.captureGaps == null
+        ? val(m.connectionWarnings)
+        : String(m.captureGaps + m.playbackGaps);
+    get("count").textContent =
+      m.speechInterruptions == null
+        ? "—"
+        : String(m.speechInterruptions + (m.manualInterruptions || 0));
+    get("breakdown").textContent =
+      m.captureGaps == null
+        ? "Provider signals · " +
+          val(m.speechInterruptions) +
+          " overlaps · response p95 " +
+          val(m.p95Ms, " ms")
+        : m.speechInterruptions +
+          " spoken · " +
+          m.manualInterruptions +
+          " manual · " +
+          m.captureGaps +
+          " capture gaps · " +
+          m.playbackGaps +
+          " playback gaps";
+    if (native()) get("first").textContent = val(m.latenciesMs.at(-1), " ms");
+    get("export").disabled = false;
+  }
+  get("export").onclick = () => {
+    if (!summary) return;
+    showMetrics();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(summary, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    a.download = "voice-metrics.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  function beginMetrics(s) {
+    s.metrics = voiceMetrics(get("mode").value);
+    get("dropname").textContent = native() ? "Network events" : "Audio gaps";
+    get("firstName").textContent = native() ? "Speech delay" : "First audio";
+    s.refresh = setInterval(showMetrics, 500);
+    showMetrics();
+  }
+  async function connectNative() {
+    if (!globalThis.echoVoice || !get("consent").checked) return;
+    const name = get("mode").value;
+    const s = (session = { controller: new AbortController() });
+    clip = null;
+    get("actual").value = get("reply").textContent = "";
+    score();
+    controls();
+    say("Joining session…");
+    beginMetrics(s);
+    s.limit = setTimeout(
+      () => stop("Session ended after five minutes."),
+      300000,
+    );
+    s.replyTimeout = setTimeout(
+      () => stop("Provider connection timed out."),
+      45000,
+    );
+    try {
+      await globalThis.echoVoice.start(
+        name,
+        (type, value) => {
+          if (s !== session) return;
+          s.metrics.event(type, value);
+          if (type === "live") {
+            clearTimeout(s.replyTimeout);
+            say("Connected. Speak to your agent.");
+          }
+          if (type === "ended") stop("Session ended.");
+          if (type === "error")
+            stop("Provider error. Check your settings and microphone.");
+          if (type === "dropout") say("Network interruption detected.");
+          if (type === "transcript" && typeof value === "string") {
+            get("actual").value = value.slice(0, 5000);
+            score(true);
+          }
+          if (type === "reply" && typeof value === "string")
+            get("reply").textContent = "Agent · " + value.slice(0, 5000);
+          if (type === "agent" && value) say("Agent speaking…");
+          if (type === "agent" && !value) say("Listening…");
+          showMetrics();
+        },
+        s.controller.signal,
+      );
+    } catch (e) {
+      if (s === session)
+        stop(
+          /^Configure [A-Z_]+$|^Provider HTTP \d+$/.test(e.message)
+            ? e.message
+            : "Connection failed. Check credentials, provider and microphone.",
+        );
+    }
+  }
+
   function controls() {
+    const sdk = native();
+    get("native").hidden = !sdk;
+    get("processing").hidden = sdk;
+    get("level").hidden = sdk;
+    get("explain").hidden = sdk;
+    get("setup").textContent = globalThis.echoVoice
+      ? "Uses the local provider configuration. Your provider handles turn detection. Speech timing and transcripts depend on SDK events."
+      : "Use the local provider launcher. From the providers folder, run npm ci and npm start, then open http://127.0.0.1:3218. See VOICE.md for credentials.";
+    if (globalThis.echoVoice && get("mode").value === "retell") {
+      get("setup").textContent =
+        "Retell uses its gateway for audio. This connector exposes session duration only. Transcripts and turn timing are unavailable.";
+    }
+    get("consent").disabled = !globalThis.echoVoice;
+    get("start").textContent = sdk ? "Join voice session" : "Start microphone";
+    get("privacy").hidden = sdk;
     get("remote").hidden = !remote();
     get("privacy").textContent = remote()
       ? "Starting the mic streams audio immediately. Test tone sends a generated sound. Use only a trusted adapter implementing the EchoTest voice protocol."
       : "Local echo plays back your audio on this device. No recognition runs here. Test tone plays a brief sound without using the mic.";
-    get("recognizer").hidden = remote();
+    get("recognizer").hidden = remote() || sdk;
     get("wav").disabled = !clip || !!session;
     get("send").disabled = !clip || !!session || !!uploader;
     dialog.querySelector("fieldset").disabled = !!session || !!uploader;
     get("start").disabled =
+      (sdk && (!globalThis.echoVoice || !get("consent").checked)) ||
       !!session ||
       !!uploader ||
       !navigator.mediaDevices?.getUserMedia ||
       !globalThis.AudioContext;
-    get("test").disabled = !!session || !!uploader || !globalThis.AudioContext;
+    get("test").hidden = get("cut").hidden = sdk;
+    get("test").disabled =
+      sdk || !!session || !!uploader || !globalThis.AudioContext;
     get("stop").disabled = !session;
     get("cut").disabled = !session?.pending;
   }
-  get("mode").onchange = controls;
+  get("consent").onchange = controls;
+  get("mode").onchange = () => {
+    if (summary)
+      say("Showing previous session metrics until you start a new session.");
+    else say("Ready");
+    get("consent").checked = false;
+    controls();
+  };
   controls();
   if (get("start").disabled)
     say(
@@ -339,7 +476,11 @@ export function openVoiceLab() {
   function stop(message = "Stopped") {
     uploader?.abort();
     const s = session;
+    showMetrics();
     session = null;
+    get("consent").checked = false;
+    clearInterval(s?.refresh);
+    s?.controller?.abort();
     if (s) {
       clearInterval(s.timer);
       clearTimeout(s.limit);
@@ -349,7 +490,7 @@ export function openVoiceLab() {
       s.stream?.getTracks().forEach((track) => track.stop());
       s.node?.disconnect();
       s.node?.port?.close();
-      s.context.close().catch(() => {});
+      s.context?.close().catch(() => {});
     }
     get("level").value = 0;
     controls();
@@ -368,6 +509,7 @@ export function openVoiceLab() {
 
   async function start(test) {
     if (session) return;
+    if (native()) return connectNative();
     let s;
     try {
       const url = remote() ? voiceEndpoint(get("url").value) : null;
@@ -379,8 +521,8 @@ export function openVoiceLab() {
         turn: 0,
         sources: new Set(),
         chunks: [],
-        interruptions: 0,
       };
+      beginMetrics(s);
       const current = () => session === s;
       const safe =
         (fn) =>
@@ -421,7 +563,7 @@ export function openVoiceLab() {
         if (test) stop("Tone finished.");
         else say("Listening…");
       }
-      function interrupt() {
+      function interrupt(kind) {
         if (!s.pending) return;
         send("cancel");
         s.pending = false;
@@ -432,18 +574,21 @@ export function openVoiceLab() {
           source.stop();
         }
         s.sources.clear();
-        get("count").textContent = String(++s.interruptions);
+        s.metrics.interrupt(kind);
+        showMetrics();
         controls();
         if (test) stop("Tone interrupted.");
         else say("Interrupted. Listening…");
       }
-      get("cut").onclick = safe(interrupt);
+      get("cut").onclick = safe(() => interrupt("manual"));
 
       function receive(msg) {
         if (msg.turn !== s.turn || !s.pending || s.ended) return;
         if (msg.type === "audio") {
           const samples = decodePcm(msg.data);
+          if (s.heard) s.metrics.gap((context.currentTime - s.next) * 1000);
           if (!s.heard) {
+            s.metrics.first(performance.now() - s.committed);
             get("first").textContent =
               Math.round(performance.now() - s.committed) + " ms";
             say("Playing response…");
@@ -480,9 +625,10 @@ export function openVoiceLab() {
 
       function process(samples) {
         const result = gate(samples, rate);
+        s.metrics.frame((samples.length / rate) * 1000, result.quietMs > 0);
         get("level").value = Math.min(1, result.rms * 6);
         if (result.start) {
-          interrupt();
+          interrupt("speech");
           s.turn++;
           s.chunks = [];
           get("first").textContent = "—";

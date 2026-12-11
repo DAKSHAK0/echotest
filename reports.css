@@ -67,3 +67,18 @@ dialog.et-comparison {
     font-size: 15px;
   }
 }
+.et-comparison .et-review {
+  display: grid;
+  grid-template-columns: minmax(140px, 180px) 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.et-comparison .et-review select {
+  width: 100%;
+  margin-top: 7px;
+}
+@media (max-width: 540px) {
+  .et-comparison .et-review {
+    display: block;
+  }
+}

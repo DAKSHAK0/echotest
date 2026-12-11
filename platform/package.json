@@ -1,0 +1,12 @@
+{
+  "name": "echotest-platform",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "jose": "6.3.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

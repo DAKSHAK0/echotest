@@ -1,0 +1,20 @@
+schemaVersion: 2
+scenarios:
+  - id: "standard-price"
+    name: "Price precision"
+    language: English
+    turns: ["How much does a standard visit cost?"]
+    include: []
+    exclude: []
+    limit: 1000
+    assertions:
+      - type: number
+        value: 80
+        prefix: "$"
+  - id: "handoff"
+    name: "Human handoff"
+    language: English
+    turns: ["Can I talk to a human?"]
+    include: ["transfer"]
+    exclude: []
+    limit: 1000

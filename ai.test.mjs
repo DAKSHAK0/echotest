@@ -190,3 +190,136 @@ test("a fabricated promise fails the integrated evaluator even with high similar
     result.checks.some((c) => !c.ok && c.label.includes("Free delivery")),
   );
 });
+
+import { simulateCustomer } from "./simulator.mjs";
+import { benchmark, reviewSheet } from "./benchmark/run.mjs";
+
+const options = {
+  goal: "Please book an appointment.",
+  personality: "Cautious",
+};
+test("offline simulator reacts to the previous response and observes turn limits", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => {
+    throw Error("unexpected request");
+  });
+  const sample = await simulateCustomer(options);
+  assert.equal(sample.turns, 2);
+  assert.equal(sample.messages[2].content, "My name is Maya.");
+  assert.match(sample.messages[0].content, /Before I decide/);
+  const limited = await simulateCustomer({ ...options, maxTurns: 1 });
+  assert.equal(limited.reason, "Turn limit");
+  assert.equal(limited.turns, 1);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+test("customer model reads webhook replies, keeps credentials separate and stops", async (t) => {
+  const endpoint = { url: "https://shop.example/agent", key: "other-key" };
+  const fetch = t.mock.method(globalThis, "fetch", async (url, init) => {
+    const data = JSON.parse(init.body);
+    assert.ok(data.max_tokens > 0 && data.max_tokens <= 256);
+    if (url === ai.url) {
+      assert.equal(init.headers.Authorization, "Bearer fake-token");
+      const prompt = JSON.parse(data.messages[1].content);
+      assert.equal(prompt.personality, options.personality);
+      if (!prompt.transcript.length)
+        return completion({ done: false, message: "Visit please." });
+      assert.equal(prompt.transcript[1].content, "Monday is open.");
+      return completion({ done: true });
+    }
+    assert.equal(url, endpoint.url);
+    assert.equal(init.headers.Authorization, "Bearer other-key");
+    assert.deepEqual(data.messages, [
+      { role: "user", content: "Visit please." },
+    ]);
+    return Response.json({
+      reply: "Monday is open.",
+      costUsd: 0.003,
+      usage: { total_tokens: 10 },
+    });
+  });
+  const result = await simulateCustomer(options, endpoint, ai);
+  assert.equal(result.reason, "Customer ended conversation");
+  assert.equal(result.turns, 1);
+  assert.ok(result.costUsd > 0.003);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.doesNotMatch(JSON.stringify(result), /other-key|fake-token/);
+});
+test("zero request allowance, exhausted token budget, reported overage, cancellation", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      reply: "Your name?",
+      costUsd: 0.5,
+      usage: { total_tokens: 10 },
+    }),
+  );
+  assert.equal(
+    (await simulateCustomer({ ...options, maxCostUsd: 0 }, {}, ai)).reason,
+    "Cost limit",
+  );
+  assert.equal(
+    (await simulateCustomer({ ...options, maxTokens: 4 }, {}, ai)).reason,
+    "Token limit",
+  );
+  await assert.rejects(simulateCustomer(options, {}, ai, AbortSignal.abort()), {
+    name: "AbortError",
+  });
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(
+    (await simulateCustomer(options, { url: "https://shop.example" })).reason,
+    "Cost limit",
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+  const controller = new AbortController();
+  await assert.rejects(
+    simulateCustomer(
+      options,
+      { url: "https://shop.example" },
+      undefined,
+      controller.signal,
+      () => controller.abort(),
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+});
+test("synthetic draft labels do not influence human calibration or holdout", () => {
+  const sheet = reviewSheet();
+  assert.equal(sheet.length, 28);
+  assert.equal(new Set(sheet.map((r) => r.language)).size, 7);
+  const scores = sheet
+    .slice(0, 4)
+    .map(({ id }, i) => ({
+      id,
+      similarity: [0.7, 0.4, 0.68, 0.2][i],
+      grounded: true,
+    }));
+  const initial = benchmark(scores);
+  assert.equal(initial.reviewed, 0);
+  assert.equal(initial.calibratedThreshold, null);
+  assert.equal(initial.humanHoldout.accuracy, null);
+  const labels = sheet
+    .slice(0, 4)
+    .map((row, i) => ({ ...row, reviewer: "test fixture", pass: i % 2 === 0 }));
+  const reviewed = benchmark(scores, labels);
+  assert.equal(reviewed.calibratedThreshold, 0.7);
+  assert.equal(reviewed.humanHoldout.accuracy, 0.5);
+  assert.equal(reviewed.unreviewed, 0);
+  labels[2].pass = false;
+  assert.equal(benchmark(scores, labels).calibratedThreshold, 0.7);
+  labels[0].reference = "changed";
+  assert.throws(() => benchmark(scores, labels), /stale/);
+});
+test("custom similarity threshold affects only semantic scoring", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    completion({ similarity: 0.72, reason: "partial", unsupported: ["free"] }),
+  );
+  assert.deepEqual(
+    (await judgeReply(scenario, messages, { ...ai, threshold: 0.7 })).map(
+      (c) => c.ok,
+    ),
+    [true, false],
+  );
+  await assert.rejects(
+    judgeReply(scenario, messages, { ...ai, threshold: 2 }),
+    /threshold/,
+  );
+});

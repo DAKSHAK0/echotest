@@ -17,9 +17,12 @@ jobs:
           AGENT_MODEL: ${{ secrets.AGENT_MODEL }}
           AGENT_KEY: ${{ secrets.AGENT_KEY }}
         run: node cli.mjs suite.json > report.json
+      - name: Mask report before sharing
+        if: always() && hashFiles('report.json') != ''
+        run: node redaction.mjs report.json masked.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: agent-report
-          path: report.json
+          path: masked.json
           retention-days: 1

@@ -1,17 +1,19 @@
 {
   "name": "echotest",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "scripts": {
     "build": "node build.cjs",
     "test": "node --test",
     "evaluate": "node cli.mjs",
     "team": "node team-server.mjs",
-    "start": "node example.mjs"
+    "start": "node example.mjs",
+    "test:browser": "node qa/browser.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "5.3.1",
     "esbuild": "0.28.2",
-    "lucide": "1.90.0"
+    "lucide": "1.90.0",
+    "playwright-core": "1.66.0"
   },
   "description": "Regression tests for multilingual voice and chat agents with a local dashboard and CLI",
   "license": "MIT",
@@ -25,7 +27,12 @@
     "suite.json",
     "index.html",
     "*.md",
-    "examples/"
+    "examples/",
+    "benchmark/",
+    "providers/*.mjs",
+    "!providers/*.test.mjs",
+    "providers/package*.json",
+    "providers/*.md"
   ],
   "engines": {
     "node": ">=22"
@@ -36,5 +43,8 @@
     "evaluation",
     "regression-testing",
     "multilingual"
-  ]
+  ],
+  "dependencies": {
+    "yaml": "2.9.1"
+  }
 }

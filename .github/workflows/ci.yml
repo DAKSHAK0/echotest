@@ -14,3 +14,35 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: git diff --exit-code -- index.html
+
+      - run: python3 -B -m unittest discover -s python
+      - run: npm ci --prefix platform && node --test platform/verify.mjs
+      - run: npm ci --prefix providers && node --test providers/*.test.mjs
+      - run: npm pack --dry-run
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright-core install --with-deps ${{ matrix.engine }}
+      - run: node qa/browser.mjs ${{ matrix.engine }}
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node platform/setup.mjs
+      - run: docker compose build api
+      - run: docker compose up -d --no-build --scale worker=2
+      - run: curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3220/healthz && python3 -B qa/check_service.py
+      - if: always()
+        run: docker compose down

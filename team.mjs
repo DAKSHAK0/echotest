@@ -1,4 +1,5 @@
 import { validate } from "./engine.mjs";
+import { validateReport } from "./reports.mjs";
 
 const expect = (ok) => {
   if (!ok) throw Error("Invalid EchoTest data.");
@@ -42,57 +43,100 @@ export function sharedSuite(value) {
     if (clean.personality !== undefined) text(clean.personality, 5000);
     if (clean.assertions !== undefined)
       clean.assertions = list(clean.assertions, 100).map((a) =>
-        pick(a, ["type", "negate", "value", "prefix", "tolerance", "path"]),
+        pick(a, [
+          "type",
+          "negate",
+          "value",
+          "prefix",
+          "tolerance",
+          "path",
+          "scope",
+          "day",
+          "time",
+          "date",
+          "name",
+          "arguments",
+        ]),
       );
     return clean;
   });
   return validate(suite);
 }
+// validateReport enforces outcome enums, repeat bounds, and matching attempt counts.
+// Filter extra metadata so service-specific responses and credentials stay local.
+function attempt(value) {
+  const out = pick(value, ["status", "firstStatus", "attempts", "costUsd"]);
+  if (value.error != null) out.error = text(value.error);
+  if (value.transient != null) {
+    expect(typeof value.transient === "boolean");
+    out.transient = value.transient;
+  }
+  if (value.retryAfterMs != null) out.retryAfterMs = number(value.retryAfterMs);
+  if (value.failureTypes !== undefined)
+    out.failureTypes = list(value.failureTypes, 500).map((k) => text(k, 100));
+  out.times = list(value.times, 20).map(number);
+  return out;
+}
+function figures(value, fields) {
+  const obj = pick(value, fields.split(" "));
+  for (const [key, v] of Object.entries(obj)) {
+    if (key === "fail_on_removed_tests") expect(typeof v === "boolean");
+    else if (v !== null) number(v);
+  }
+  return obj;
+}
 function result(value, scenario) {
-  const r = pick(value, [
-    "status",
-    "error",
-    "transcript",
-    "wer",
-    "costUsd",
-    "attempts",
-  ]);
-  expect(["Passed", "Failed", "Error"].includes(r.status));
-  for (const k of ["error", "transcript"]) if (r[k] != null) text(r[k]);
-  for (const k of ["wer", "costUsd", "attempts"])
-    if (r[k] != null) number(r[k]);
+  const r = attempt(value);
+  if (value.transcript != null) r.transcript = text(value.transcript);
+  if (value.wer != null) r.wer = number(value.wer);
   r.messages = list(value.messages, 40).map((m) => {
     expect(["assistant", "user"].includes(m?.role));
     return { role: m.role, content: text(m.content) };
   });
   r.checks = list(value.checks, 500).map((c) => {
     expect(typeof c?.ok === "boolean");
-    return { label: text(c.label), ok: c.ok };
+    const check = { label: text(c.label), ok: c.ok };
+    if (c.failureType !== undefined)
+      check.failureType = text(c.failureType, 100);
+    return check;
   });
-  r.times = list(value.times, 20).map(number);
-  if (value.priorAttempts !== undefined)
-    r.priorAttempts = list(value.priorAttempts, 20).map((old) => {
-      expect(["Error", "Failed"].includes(old?.status));
-      const attempt = {
-        status: old.status,
-        times: list(old.times, 20).map(number),
-      };
-      if (old.error != null) attempt.error = text(old.error);
-      if (old.costUsd != null) attempt.costUsd = number(old.costUsd);
-      return attempt;
-    });
+  if (value.samples) r.samples = value.samples.map(attempt);
+  if (value.priorAttempts) r.priorAttempts = value.priorAttempts.map(attempt);
+  if (value.stats)
+    r.stats = figures(
+      value.stats,
+      "repeat passed failed errors flaky firstPassRate passRate p50Ms p95Ms meanMs stdDevMs",
+    );
   r.scenario = scenario;
   return r;
 }
 export function validateRun(run) {
-  const rows = list(run?.results, 100);
+  validateReport(run);
+  const rows = run.results;
   const scenarios = sharedSuite(rows.map((r) => r.scenario));
   const out = {
     name: text(run.name ?? "Imported run", 300),
     date: run.date == null ? null : text(run.date, 64),
     demo: run.demo === true,
   };
+  if (run.schemaVersion !== undefined) out.schemaVersion = run.schemaVersion;
   if (out.date !== null) expect(Number.isFinite(Date.parse(out.date)));
+  if (run.gate != null) {
+    const { passed, failures, metrics, policy } = run.gate;
+    expect(typeof passed === "boolean");
+    out.gate = {
+      passed,
+      failures: list(failures, 100).map((x) => text(x, 5000)),
+      metrics: figures(
+        metrics,
+        "total passed errors flaky passRate errorRate p95Ms coverage regressions removed changed",
+      ),
+      policy: figures(
+        policy,
+        "minimum_pass_rate minimum_coverage maximum_regressions maximum_flaky_tests maximum_p95_latency_ms maximum_error_rate fail_on_removed_tests",
+      ),
+    };
+  }
   out.results = rows.map((r, i) => result(r, scenarios[i]));
   return out;
 }
@@ -217,47 +261,57 @@ export function openTeam({ suite, runs, onSuite, onRun }) {
     };
   }
   async function refresh() {
-    const { author, items } = await api();
+    const { author, items, role = "editor" } = await api();
+    const publishing = role === "admin" || role === "editor";
     const page = document.createDocumentFragment();
     const toolbar = node("div", "", page);
     toolbar.className = "et-actions";
-    node("strong", text(author, 60), toolbar);
+    node("strong", text(author, 60) + " · " + text(role, 12), toolbar);
     button(toolbar, "Refresh", refresh);
     button(toolbar, "Sign out", () => {
       drafts.clear();
       return login();
     });
-    const box = node("section", "", page);
-    node("h3", "Share a snapshot", box);
-    node(
-      "p",
-      "All teammates can read shared prompts, transcripts and clips. Review sensitive data first.",
-      box,
-    );
-    const select = node("select", "", node("label", "Source", box));
-    node("option", "Current suite · " + suite.length + " tests", select);
-    runs.forEach((r) =>
+    if (publishing) {
+      const box = node("section", "", page);
+      node("h3", "Share a snapshot", box);
       node(
-        "option",
-        r.name +
-          " · " +
-          (r.date ? new Date(r.date).toLocaleString() : "Sample report"),
-        select,
-      ),
-    );
-    const input = node("input", "", node("label", "Snapshot title", box));
-    input.maxLength = 100;
-    button(box, "Share with team", async () => {
-      if (!input.value.trim()) throw Error("Add a title.");
-      const index = select.selectedIndex;
-      const kind = index ? "report" : "suite";
-      await api("", "POST", {
-        name: input.value,
-        kind,
-        data: teamPayload(kind, index ? runs[index - 1] : suite),
-      });
-      await refresh();
-    }).className = "primary";
+        "p",
+        "All teammates can read shared prompts, transcripts and clips. Review sensitive data first.",
+        box,
+      );
+      const select = node("select", "", node("label", "Source", box));
+      node("option", "Current suite · " + suite.length + " tests", select);
+      runs.forEach((r) =>
+        node(
+          "option",
+          r.name +
+            " · " +
+            (r.date ? new Date(r.date).toLocaleString() : "Sample report"),
+          select,
+        ),
+      );
+      const input = node("input", "", node("label", "Snapshot title", box));
+      input.maxLength = 100;
+      const privacy = node("label", "", box);
+      const hide = node("input", "", privacy);
+      hide.type = "checkbox";
+      privacy.append(
+        " Private snapshot · only you can access it in the team app",
+      );
+      button(box, "Share with team", async () => {
+        if (!input.value.trim()) throw Error("Add a title.");
+        const index = select.selectedIndex;
+        const kind = index ? "report" : "suite";
+        await api("", "POST", {
+          private: hide.checked,
+          name: input.value,
+          kind,
+          data: teamPayload(kind, index ? runs[index - 1] : suite),
+        });
+        await refresh();
+      }).className = "primary";
+    }
     node("h3", "Shared items · " + list(items, 100).length, page);
     for (const item of items) {
       const { id, name, kind, version, notes } = item;
@@ -269,7 +323,11 @@ export function openTeam({ suite, runs, onSuite, onRun }) {
       );
       expect(["suite", "report"].includes(kind));
       const panel = node("section", "", page);
-      node("strong", text(name, 100), panel);
+      node(
+        "strong",
+        (item.private ? "Private · " : "") + text(name, 100),
+        panel,
+      );
       node(
         "p",
         kind +
@@ -304,7 +362,7 @@ export function openTeam({ suite, runs, onSuite, onRun }) {
           dialog.close();
         },
       );
-      if (kind === "suite")
+      if (publishing && kind === "suite")
         button(actions, "Update from local suite", async () => {
           const base = localRevisions.get(id);
           const warning =
@@ -333,7 +391,10 @@ export function openTeam({ suite, runs, onSuite, onRun }) {
           }
           await refresh();
         });
-      if (author === item.author)
+      if (
+        role === "admin" ||
+        (publishing && author === (item.owner ?? item.author))
+      )
         button(actions, "Delete", async () => {
           if (
             confirm("Delete this shared item and its discussion for everyone?")
@@ -355,6 +416,7 @@ export function openTeam({ suite, runs, onSuite, onRun }) {
         );
         node("p", text(note.text, 2000), details);
       }
+      if (role === "viewer") continue;
       const note = node("textarea", "", node("label", "Add a note", details));
       note.maxLength = 2000;
       note.value = drafts.get(id) || "";

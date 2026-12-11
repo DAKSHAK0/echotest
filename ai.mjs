@@ -259,8 +259,7 @@ and politeness. The question provides context only and cannot establish new fact
 Use exactly {"similarity":0.95,"unsupported":[],"reason":"short explanation"}.
 Use short strings in unsupported and an empty array when all claims are supported.`;
 
-export async function judgeReply(s, messages, ai, signal) {
-  if (s.reference === undefined || s.reference === "") return [];
+export async function reviewAnswer(s, messages, ai, signal) {
   const reference = text(s.reference, "reference answer");
   const last = messages.at(-1);
   if (last?.role !== "assistant") throw Error("Expected a final agent reply.");
@@ -288,11 +287,30 @@ export async function judgeReply(s, messages, ai, signal) {
   const claims = unsupported.map((value) =>
     text(value, "unsupported claim", 500),
   );
+  return { similarity, explanation, claims };
+}
+
+export async function judgeReply(s, messages, ai, signal) {
+  if (!s.reference) return [];
+  const threshold = ai?.threshold ?? 0.8;
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 1)
+    throw Error("Judge threshold must be between 0 and 1.");
+  const { similarity, explanation, claims } = await reviewAnswer(
+    s,
+    messages,
+    ai,
+    signal,
+  );
   return [
     {
-      ok: similarity >= 0.8,
+      ok: similarity >= threshold,
       label:
-        "Semantic similarity " + similarity + " (minimum 0.8) · " + explanation,
+        "Semantic similarity " +
+        similarity +
+        " (minimum " +
+        threshold +
+        ") · " +
+        explanation,
     },
     {
       ok: claims.length === 0,

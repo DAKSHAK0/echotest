@@ -35,7 +35,13 @@ const code = buildSync({
   legalComments: "none",
   define: { __ICONS__: JSON.stringify(icons) },
 }).outputFiles[0].text;
-const css = ["style.css", "reports.css", "voice.css", "team.css"]
+const css = [
+  "style.css",
+  "simulator.css",
+  "reports.css",
+  "voice.css",
+  "team.css",
+]
   .map(read)
   .join("\n")
   .replace("FONTDATA", font);

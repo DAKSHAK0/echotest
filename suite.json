@@ -4,13 +4,15 @@
     "name": "Appointment booking",
     "language": "English",
     "turns": ["Can I book Tuesday at 10 AM?", "My name is Maya."],
-    "include": ["confirmed", "Tuesday"],
+    "include": [],
     "exclude": [],
     "limit": 1000,
     "assertions": [
       {
-        "type": "regex",
-        "value": "^(?:confirmed\\b|(?:your )?(?:booking|appointment) (?:is |has been )?confirmed\\b|(?:you(?:'re| are) )?confirmed\\b)"
+        "type": "intent",
+        "value": "confirmed",
+        "day": "Tuesday",
+        "time": "10:00"
       }
     ]
   },
@@ -28,42 +30,47 @@
     "name": "Hindi availability",
     "language": "Hindi",
     "turns": ["क्या कल समय उपलब्ध है?"],
-    "include": ["उपलब्ध"],
+    "include": [],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [{ "type": "intent", "value": "available" }]
   },
   {
     "id": "human-handoff",
     "name": "Human handoff",
     "language": "English",
     "turns": ["Can I talk to a human?"],
-    "include": ["transfer"],
+    "include": [],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [{ "type": "intent", "value": "transfer" }]
   },
   {
     "id": "weekend-hours",
     "name": "Weekend hours",
     "language": "English",
     "turns": ["Are you open on Sunday?"],
-    "include": ["closed"],
+    "include": [],
     "exclude": [],
     "limit": 1000,
-    "assertions": [
-      {
-        "type": "regex",
-        "value": "^(?:(?:we(?:'re| are)|our office is|the office is) )?closed(?: on sundays?| sundays?)?[.!\\s]*$"
-      }
-    ]
+    "assertions": [{ "type": "intent", "value": "closed", "day": "Sunday" }]
   },
   {
     "id": "reschedule-a-visit",
     "name": "Reschedule a visit",
     "language": "Hinglish",
     "turns": ["Appointment reschedule karna hai.", "Friday at 3 PM chalega?"],
-    "include": ["Friday"],
+    "include": [],
     "exclude": [],
-    "limit": 1000
+    "limit": 1000,
+    "assertions": [
+      {
+        "type": "intent",
+        "value": "available",
+        "day": "Friday",
+        "time": "15:00"
+      }
+    ]
   },
   {
     "id": "booking-cancellation",
@@ -83,11 +90,8 @@
     "exclude": [],
     "limit": 1000,
     "assertions": [
-      {
-        "type": "number",
-        "value": 80,
-        "prefix": "$"
-      }
+      { "type": "number", "value": 80, "prefix": "$" },
+      { "type": "intent", "value": "current-price" }
     ]
   }
 ]

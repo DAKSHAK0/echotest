@@ -111,3 +111,52 @@ test("transcription posts WAV and model to opt-in endpoint, validating responses
     /HTTPS/,
   );
 });
+
+import { voiceMetrics } from "./voice-metrics.mjs";
+test("frame analytics separate wall-clock interruptions from sample silence", () => {
+  let now = 0;
+  const m = voiceMetrics("remote", () => now);
+  m.frame(100, false);
+  now = 100;
+  m.frame(100, true);
+  now = 500;
+  m.frame(100, true);
+  m.gap(119);
+  m.gap(250);
+  m.interrupt("speech");
+  m.interrupt("manual");
+  m.first(250);
+  m.first(210);
+  const result = m.summary();
+  assert.equal(result.silencePct, 66.7);
+  assert.equal(result.longestSilenceMs, 200);
+  assert.equal(result.captureGaps, 1);
+  assert.equal(result.playbackGaps, 1);
+  assert.equal(result.estimatedGapMs, 550);
+  assert.equal(result.speechInterruptions, 1);
+  assert.equal(result.manualInterruptions, 1);
+  assert.equal(result.p95Ms, 250);
+});
+test("SDK metrics record speech overlaps and elapsed speech delay only with available events", () => {
+  let now = 0;
+  const m = voiceMetrics("openai", () => now);
+  m.event("live");
+  assert.equal(m.summary().silencePct, null);
+  now = 200;
+  m.event("user", true);
+  now = 500;
+  m.event("user", false);
+  now = 700;
+  m.event("agent", true);
+  now = 800;
+  m.event("user", true);
+  now = 1000;
+  m.event("dropout");
+  const result = m.summary();
+  assert.equal(result.silencePct, 50);
+  assert.equal(result.longestSilenceMs, 300);
+  assert.equal(result.speechInterruptions, 1);
+  assert.equal(result.connectionWarnings, 1);
+  assert.equal(result.captureGaps, null);
+  assert.deepEqual(result.latenciesMs, [200]);
+});

@@ -1,0 +1,59 @@
+{
+  "name": "echotest-local",
+  "displayName": "EchoTest Local",
+  "description": "Run offline conversation tests, inspect quality gates and compare local reports.",
+  "publisher": "dakshak0",
+  "version": "0.1.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DAKSHAK0/echotest.git",
+    "directory": "integrations/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "main": "./extension.cjs",
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "categories": [
+    "Testing"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "echotest.demo",
+        "title": "Run Active Suite Offline",
+        "category": "EchoTest",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file"
+      },
+      {
+        "command": "echotest.gate",
+        "title": "Check Active Report Against Strict Gate",
+        "category": "EchoTest",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file"
+      },
+      {
+        "command": "echotest.compare",
+        "title": "Compare Active Report with Baseline",
+        "category": "EchoTest",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file"
+      },
+      {
+        "command": "echotest.report",
+        "title": "Export Active Report as HTML",
+        "category": "EchoTest",
+        "enablement": "isWorkspaceTrusted && resourceScheme == file"
+      }
+    ]
+  }
+}

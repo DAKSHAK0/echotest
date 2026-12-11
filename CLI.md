@@ -1,6 +1,6 @@
 # EchoTest from the terminal
 
-Use Node.js 22 or newer. All examples run from a source checkout with no package installation. For the short command, install that checkout locally in another Node project with `npm install --save-dev /absolute/path/to/echotest`. Then replace `node cli.mjs` with `npx --no-install echotest`. This uses your local version.
+Use Node.js 22 or newer. Run `npm ci` in the source checkout for YAML support. JSON and the built-in demo work without installed packages. For the short command, install that checkout locally in another Node project with `npm install --save-dev /absolute/path/to/echotest`. Then replace `node cli.mjs` with `npx --no-install echotest`. This uses your local version.
 
 ## First run
 
@@ -32,10 +32,10 @@ Expect two fixes on a typical machine. The baseline uses simulated times, so ign
 | Code | Meaning |
 | --- | --- |
 | 0 | Run passed, comparison found no regressions, or requested file generated |
-| 1 | One or more scenarios failed or errored, or comparison found regressions |
-| 2 | Invalid configuration, bad input, file error or no comparable scenarios |
+| 1 | Quality gate failed, including insufficient comparison coverage |
+| 2 | Invalid configuration, bad input or file error |
 
-In CI run `node cli.mjs run suite.json --out report.json` and preserve its exit code. Use a fresh output directory for each job. A separate step can run `compare` to evaluate only regressions against an approved baseline. Restrict artifacts to trusted readers. Keep secrets out of workflows triggered by untrusted changes.
+In CI run `node cli.mjs run suite.json --out report.json` and preserve its exit code. Use a fresh output directory for each job. A separate step can run `compare` to check regressions, stability and coverage against an approved baseline. Restrict artifacts to trusted readers. Keep secrets out of workflows triggered by untrusted changes.
 
 ## Connect a chat model
 
@@ -67,7 +67,46 @@ node cli.mjs run examples/chat.json --out local.json
 
 Use `--input-price 1 --output-price 2` for an illustrative rate of $1 per million input tokens and $2 per million output tokens. Replace both rates with your own. Estimates depend on the provider returning usage. Webhooks may supply `costUsd` directly. Missing cost data is unknown. Prices exclude separate judge and generation calls.
 
-Use `--retries 1` to replay an entire failed or errored scenario once. The default is zero retries and the maximum is three. Results include attempt counts, previous attempt summaries and known cumulative cost. A passing retry can hide an intermittent defect. Review retries before shipping. Only retry against staging agents with side effects disabled.
+## Repeats and retries
+
+Use `--repeat 5` to run each scenario five times regardless of the outcome. Choose 1–100 repeats. Use `--retries 1` to replay a scenario after transient errors such as a timeout or HTTP 503. The default is zero retries and the maximum is three per repeat. `--retry-on all` also retries failed checks. These options multiply traffic and may replay external actions. Only use trusted staging agents with side effects disabled.
+
+A recovery after retry or a mix of passing and failing repeats produces **Flaky**. Watch `samples`, `priorAttempts`, `firstStatus` and `stats` to distinguish the initial outcome from a later recovery. Costs include known charges across retries and repeats.
+
+## Deployment gates
+
+Try a passing offline example from the repository root. Use a fresh output directory or new output filenames for each invocation.
+
+```sh
+node cli.mjs run --demo --config examples/policy.yaml --out release.json --junit release.xml
+node cli.mjs gate release.json --max-p95-ms 500
+node cli.mjs compare release.json release.json --strict
+```
+
+The config below works as YAML. A JSON object with the same keys is equivalent. Use an explicit `--config` path and keep secrets in environment variables. Paths resolve from the working directory. A positional suite overrides the config's `suite`. Suites may be plain arrays or `{ "schemaVersion": 2, "scenarios": [...] }`. See [smoke.yaml](examples/smoke.yaml).
+
+```yaml
+schemaVersion: 2
+suite: examples/smoke.yaml
+repeat: 3
+retries: 1
+retry_on: transient
+quality_gate:
+  minimum_pass_rate: 95
+  minimum_coverage: 100
+  maximum_regressions: 0
+  maximum_flaky_tests: 0
+  maximum_p95_latency_ms: 1500
+  maximum_error_rate: 2
+  fail_on_removed_tests: true
+```
+
+- `run` evaluates a suite and embeds the decision in the version 2 JSON report. Without a config it requires a 100% pass rate. With a config the defaults shown above apply. Add `--baseline approved.json` for coverage and regression checks.
+- `gate run.json` recomputes the decision offline using those defaults. Use `--baseline approved.json` to include comparison checks. The CLI reads legacy unversioned reports too.
+- Bare `compare approved.json candidate.json` protects coverage and rejects regressions and flaky tests. Use `--strict` or `--config` to check absolute performance as well. The gate always fails if no unchanged scenarios overlap. Added scenarios leave coverage intact.
+- Override thresholds with `--min-pass-rate`, `--min-coverage`, `--max-regressions`, `--max-flaky-tests`, `--max-p95-ms` and `--max-error-rate`. Rates use 0–100. `--reject-flaky` sets the flaky allowance to zero. `--strict` enforces full baseline coverage, zero regressions, zero flaky tests and no removals even when config is more permissive.
+- Pass rate counts stable passes divided by all scenarios. Error rate counts scenarios with an error among their final sample outcomes. Latency p95 uses the nearest rank across measured turns including retries. Missing latency data fails the check. Coverage divides unchanged matched scenarios by the baseline count. To permit a removal, lower the coverage threshold and disable `fail_on_removed_tests`.
+- `--junit results.xml` writes XML alongside normal output for `run`, `compare` or `gate`. It includes a case per scenario and an extra failure for a rejected gate. Individual failures remain visible even under a permissive policy. Names are included, while raw conversation text and credentials are omitted.
 
 ## Generate customer scenarios and judge replies
 

@@ -1,0 +1,7 @@
+**
+!*.mjs
+!suite.json
+!platform
+platform/**
+!platform/package*.json
+!platform/*.mjs

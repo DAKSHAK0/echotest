@@ -44,3 +44,41 @@ On interruption, the client sends `{"type":"cancel","turn":1}`. Discard outstand
 ## Run a repeatable audio test
 
 For an automated regression check, attach a short audio clip to a single-turn webhook scenario and set the customer turn to the expected transcript. Use a WAV below 1 MB, roughly nine seconds at 48 kHz. Set `maxWer` to a fraction such as `0.2` and have the webhook return `{"reply":"Yes","transcript":"Can I change my appointment?"}`. The suite runner sends a recorded clip over HTTP. The interactive WebSocket lab is separate and does not save measurements to run history. Keep private recordings out of exports and CI artifacts.
+
+## Connect a native voice provider
+
+The optional local launcher serves the dashboard with provider SDKs. It does not dial phone numbers. Use a development agent without real-world actions, a private test room, and a trusted computer. Only use audio you have permission to share. The provider can charge for sessions, record audio, retain transcripts or invoke tools according to your configuration. Starting the launcher does not create calls.
+
+1. Use the source checkout and Node.js 22.14 or newer. Set the environment variables for one provider in your terminal or secret manager. Only the launcher needs these credentials. Never commit keys, put them in HTML or paste them into the dashboard.
+2. Run the following from the repository root.
+
+```sh
+cd providers
+npm ci
+npm start
+```
+
+3. Open [the local dashboard](http://127.0.0.1:3218/). Under **Voice lab**, choose the provider. Confirm microphone sharing and select **Join voice session**. Use headphones and speak the reference prompt. Select **Stop** to leave. The browser requests a session only after opt-in. **Export metrics** downloads timing data as JSON.
+4. Stop the launcher with Ctrl+C. It listens only on 127.0.0.1 and checks Host and Origin. It assumes a trusted single-user computer. Do not expose or tunnel it to a network. A process running on the same computer could request credentials or start billable sessions. The connector code and provider SDKs execute on the local dashboard origin. Use a separate browser profile for sensitive work.
+
+| Provider | Required environment variables | What happens when you join |
+| --- | --- | --- |
+| OpenAI Realtime | `OPENAI_API_KEY` | Creates a 60-second client secret for WebRTC SDP negotiation. The model defaults to `gpt-realtime`. Set `OPENAI_REALTIME_MODEL` to override. Uses server VAD, automatic interruption and input transcription. This opens a new model session with default instructions. |
+| LiveKit | `LIVEKIT_URL` (wss), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_ROOM` | Issues a five-minute join grant for one room and publishes the microphone. Run an agent in the room or configure dispatch separately. All remote speakers are treated as the agent. Only final transcription segments published by participants are shown. |
+| Vapi | `VAPI_PUBLIC_KEY`, `VAPI_ASSISTANT_ID` | Starts a web call through the Vapi browser SDK. Use a publishable key scoped to the testing origin and assistant. The key is visible to the browser. Enable transcript and speech-update client messages for transcript and overlap measurements. |
+| Retell | `RETELL_API_KEY`, `RETELL_AGENT_ID` | Creates a v3 web call server-side and passes its gateway grant to RetellWebClient. This SDK path provides audio and call lifecycle events only. The report includes session duration. Speech boundaries and transcription are unavailable. |
+| ElevenLabs | `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID` | Gets a signed WebSocket URL for an existing agent. Uses ElevenLabs conversation mode, messages and VAD scores when supplied. User speech threshold is 0.5. |
+
+The optional SDKs install in `providers/` only. GitHub Pages and the standalone HTML continue to support local playback and custom WebSockets. Native provider connections require the launcher. The SDK controls turn detection and interruptions in native sessions. White noise, forced interruption, test tones and WAV download are restricted to the direct audio paths. The language selector changes the reference phrase and does not reconfigure a hosted agent. Browser microphone access, provider account permissions, autoplay and firewalls can affect connection quality. Reload after changing provider settings or updating the launcher.
+
+## Read the timing report
+
+- **Input silence** is the percentage of captured samples in below-threshold frames, including pauses while listening to the agent. **Longest quiet** is the longest such contiguous interval. Native sessions use elapsed time between provider speech events and require at least one observed user speech onset.
+- **Interruptions** count local cancellations, separated into spoken and manual events. Native sessions count user speech starting during reported agent speech. Event order and network delays can affect this measurement. An overlap need not interrupt server-side playback.
+- **Audio gaps** are local estimates. A capture gap means microphone frame delivery lagged its expected interval by over 150 ms. A playback gap means the next frame arrived over 120 ms after the playback queue ran dry within one reply. Scheduling delays, throttled tabs and main-thread work can produce gaps without network packet loss. The sum of gaps can double-count simultaneous delays.
+- **Network events** count available OpenAI disconnection, LiveKit reconnecting or Vapi connection-warning events. The other SDKs do not expose equivalent events in these adapters. Missing values are shown as a dash and exported as null.
+- **Speech delay** in native sessions runs from the reported end of user speech to the next reported agent speech onset. It differs from first audio in the direct PCM paths. The report identifies the timing basis and includes individual delays, nearest-rank p95, and the first 500 detected issues with elapsed timestamps. Export excludes recordings, transcripts, URLs and credentials.
+
+### Offline verification
+
+Run `node --test voice.test.mjs providers/adapters.test.mjs` from the root. These tests mock the provider APIs and SDK events. They do not require provider dependencies, credentials or network access outside loopback. They check request and event formats, grant handling, teardown and timing calculations. Live service compatibility still requires an authorized test account.

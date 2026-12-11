@@ -1,0 +1,48 @@
+dialog.simulator {
+  width: min(650px, 96vw);
+}
+.simulator fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.simulator .sim-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 16px;
+}
+.simulator .sim-grid label {
+  margin: 6px 0;
+  min-width: 0;
+}
+.simulator .sim-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0 10px;
+}
+.simulator .sim-buttons button {
+  margin: 0;
+}
+.simulator [role="status"] {
+  font-weight: 600;
+  color: #147367;
+}
+.simulator button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.simulator article {
+  margin: 8px 0;
+  white-space: pre-wrap;
+}
+@media (max-width: 510px) {
+  .simulator .sim-grid {
+    grid-template-columns: 1fr;
+  }
+  .simulator .sim-buttons button {
+    padding: 8px;
+    font-size: 12px;
+  }
+}

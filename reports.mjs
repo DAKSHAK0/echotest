@@ -1,5 +1,5 @@
 // Pure comparisons and portable, script-free reports. Browser-only actions live at the end.
-const statuses = ["Passed", "Failed", "Error"];
+const statuses = ["Passed", "Failed", "Error", "Flaky"];
 const finite = (n) => Number.isFinite(n) && n >= 0;
 const sum = (list) => list.reduce((n, v) => n + v, 0);
 const round = (n) => +n.toFixed(2);
@@ -19,8 +19,32 @@ const usd = (n) =>
         maximumFractionDigits: 7,
       })
     : "—";
-const peak = (result) =>
-  result?.times.length ? Math.max(...result.times) : null;
+// A recovered retry in a legacy run can still carry a Passed label.
+export function unstable(r) {
+  return (
+    r.status === "Flaky" ||
+    (r.status === "Passed" &&
+      Boolean(
+        (r.firstStatus && r.firstStatus !== "Passed") ||
+        r.priorAttempts?.length ||
+        r.samples?.some(
+          (s) =>
+            s.status !== "Passed" ||
+            (s.firstStatus && s.firstStatus !== "Passed"),
+        ),
+      ))
+  );
+}
+function statusOf(r) {
+  return unstable(r) ? "Flaky" : r.status;
+}
+const samplesOf = (r) => r.samples ?? [r];
+const triesOf = (r) => [...(r.priorAttempts ?? []), ...samplesOf(r)];
+function peak(result) {
+  if (!result) return null;
+  const times = triesOf(result).flatMap((x) => x.times);
+  return times.length ? Math.max(...times) : null;
+}
 const runLabel = (run) =>
   [
     run.name || "Agent",
@@ -30,7 +54,26 @@ const runLabel = (run) =>
     .filter(Boolean)
     .join(" · ");
 
-function validateReport(run) {
+function validAttempt(r) {
+  return (
+    statuses.includes(r?.status) &&
+    (r.firstStatus === undefined || statuses.includes(r.firstStatus)) &&
+    (r.attempts === undefined ||
+      (Number.isInteger(r.attempts) && r.attempts >= 1 && r.attempts <= 400)) &&
+    (r.costUsd == null || finite(r.costUsd)) &&
+    (r.failureTypes === undefined ||
+      (Array.isArray(r.failureTypes) &&
+        r.failureTypes.every((k) => typeof k === "string"))) &&
+    Array.isArray(r.times) &&
+    r.times.length <= 100 &&
+    r.times.every(finite)
+  );
+}
+export function validateReport(run) {
+  if (run?.schemaVersion !== undefined && run.schemaVersion !== 2)
+    throw Error(
+      "Unsupported report schema version. Use version 2 or a legacy unversioned report.",
+    );
   if (
     !Array.isArray(run?.results) ||
     !run.results.length ||
@@ -47,10 +90,19 @@ function validateReport(run) {
       names.has(s.name) ||
       (s.id != null &&
         (typeof s.id !== "string" || !s.id.trim() || ids.has(s.id))) ||
-      !statuses.includes(r.status) ||
-      !Array.isArray(r.times) ||
-      r.times.length > 100 ||
-      !r.times.every(finite) ||
+      !validAttempt(r) ||
+      (r.samples !== undefined &&
+        (!Array.isArray(r.samples) ||
+          !r.samples.length ||
+          r.samples.length > 100 ||
+          !r.samples.every(validAttempt))) ||
+      (r.priorAttempts !== undefined &&
+        (!Array.isArray(r.priorAttempts) ||
+          r.priorAttempts.length > 300 ||
+          !r.priorAttempts.every(validAttempt))) ||
+      (r.samples &&
+        r.attempts !== undefined &&
+        r.attempts !== r.samples.length + (r.priorAttempts?.length ?? 0)) ||
       [r.checks, r.messages].some(
         (v) =>
           v != null &&
@@ -61,6 +113,7 @@ function validateReport(run) {
     names.add(s.name);
     ids.add(s.id);
   }
+  return run;
 }
 
 // Compare test inputs independently of JSON property order. IDs and display names
@@ -83,16 +136,72 @@ function changedKeys(a, b) {
     (k) => JSON.stringify(canonical(a[k])) !== JSON.stringify(canonical(b[k])),
   );
 }
+// Wilson score bounds for first-attempt success, expressed as percentages.
+function interval(passed, n) {
+  if (!n) return null;
+  const z = 1.95996398454,
+    p = passed / n,
+    denom = 1 + (z * z) / n;
+  const center = (p + (z * z) / (2 * n)) / denom;
+  const distance =
+    (z * Math.sqrt((p * (1 - p) + (z * z) / (4 * n)) / n)) / denom;
+  return [
+    round(100 * Math.max(0, center - distance)),
+    round(100 * Math.min(1, center + distance)),
+  ];
+}
+export function summarizeRun(run) {
+  return stats(validateReport(run).results);
+}
 function stats(results) {
-  const times = results.flatMap((r) => r.times).sort((a, b) => a - b);
+  const samples = results.flatMap(samplesOf);
+  const attempts = sum(results.map((r) => r.attempts ?? triesOf(r).length));
+  const tries = results.flatMap(triesOf);
+  const times = tries.flatMap((r) => r.times).sort((a, b) => a - b);
+  const firstStatuses = samples
+    .map(
+      (r) =>
+        r.firstStatus ??
+        r.priorAttempts?.[0]?.status ??
+        ((r.attempts ?? 1) > 1 ? null : r.status),
+    )
+    .filter(Boolean);
+  const firstPassed = firstStatuses.filter((s) => s === "Passed").length;
+  const flaky = results.filter(unstable).length;
+  const failureTypes = new Map();
+  for (const tr of tries) {
+    if (tr.status === "Passed") continue;
+    const types = tr.failureTypes?.length
+      ? [...tr.failureTypes]
+      : Array.isArray(tr.checks)
+        ? tr.checks
+            .filter((c) => c && !c.ok)
+            .map((c) => String(c.failureType ?? "assertion"))
+        : [];
+    if (tr.status === "Error" && !types.length)
+      types.push(tr.transient ? "transient error" : "error");
+    if (!types.length && tr.status === "Failed") types.push("assertion");
+    for (const type of new Set(types))
+      failureTypes.set(type, (failureTypes.get(type) || 0) + 1);
+  }
   const costs = results.map((r) => r.costUsd).filter(finite);
-  const passed = results.filter((r) => r.status === "Passed").length;
+  const passed = results.filter((r) => statusOf(r) === "Passed").length;
   const errors = results.filter((r) => r.status === "Error").length;
   const percentile = (p) => times[Math.ceil(times.length * p) - 1] ?? null;
   return {
     total: results.length,
     passed,
-    failed: results.length - passed - errors,
+    failed: results.length - passed - errors - flaky,
+    flaky,
+    samples: samples.length,
+    attempts,
+    firstPassed,
+    firstObserved: firstStatuses.length,
+    firstPassRate: firstStatuses.length
+      ? round((100 * firstPassed) / firstStatuses.length)
+      : null,
+    confidence95: interval(firstPassed, firstStatuses.length),
+    failureTypes: Object.fromEntries(failureTypes),
     errors,
     passRate: round((100 * passed) / results.length),
     turns: times.length,
@@ -102,25 +211,23 @@ function stats(results) {
     maxMs: percentile(1),
     costUsd: costs.length ? sum(costs) : null,
     priced: costs.length,
-    retries: sum(
-      results.map((r) =>
-        Number.isInteger(r.attempts) && r.attempts > 1 ? r.attempts - 1 : 0,
-      ),
-    ),
+    retries: attempts - samples.length,
   };
 }
 function diffRow(before, after, baseIndex, candidateIndex) {
+  const earlier = before ? statusOf(before) : null;
+  const latest = after ? statusOf(after) : null;
   const fields =
     before && after ? changedKeys(before.scenario, after.scenario) : [];
   let change = "Unchanged";
   if (!before) change = "Added";
   else if (!after) change = "Removed";
   else if (fields.length) change = "Changed";
-  else if (before.status !== after.status)
+  else if (earlier !== latest)
     change =
-      before.status === "Passed"
+      earlier === "Passed"
         ? "Regression"
-        : after.status === "Passed"
+        : latest === "Passed"
           ? "Fixed"
           : "Failure changed";
   const oldPeak = peak(before),
@@ -132,8 +239,8 @@ function diffRow(before, after, baseIndex, candidateIndex) {
     fields,
     baseIndex,
     candidateIndex,
-    before: before?.status ?? null,
-    after: after?.status ?? null,
+    before: earlier,
+    after: latest,
     peakDeltaMs: oldPeak != null && newPeak != null ? newPeak - oldPeak : null,
   };
 }
@@ -165,7 +272,11 @@ export function compareRuns(baseline, candidate) {
     if (!used.has(j)) rows.push(diffRow(b, null, j, null));
   });
   const count = (key) => rows.filter((r) => r.change === key).length;
+  const comparable = used.size - count("Changed");
   return {
+    schemaVersion: 2,
+    coverage: comparable / before.length,
+    complete: comparable === before.length,
     baseline: stats(before),
     candidate: stats(after),
     regressions: count("Regression"),
@@ -173,7 +284,7 @@ export function compareRuns(baseline, candidate) {
     added: count("Added"),
     removed: count("Removed"),
     changed: count("Changed"),
-    comparable: used.size - count("Changed"),
+    comparable,
     rows,
   };
 }
@@ -198,6 +309,7 @@ const css = `
 .et-report .et-pair{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:14px;margin-top:10px}
 .et-report .et-detail{padding:14px;border-radius:9px;background:#f3f6fa;font-size:13px}
 .et-report .et-chat{border-top:1px solid #dee4ee;margin-top:8px;padding-top:7px;white-space:pre-wrap}
+.et-report .et-attempts{margin:8px 0}.et-report .et-attempts ol{padding-left:22px;margin:2px 0 5px}.et-report .et-issues{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.et-report .et-issues span{padding:3px 8px;color:#923627;background:#fff2ec;border-radius:6px;font-size:12px}
 .et-report .et-detail ul{padding-left:16px;margin:8px 0}
 @media(max-width:640px){
 .et-report .et-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -208,10 +320,29 @@ const css = `
 .et-report h3,.et-report summary{break-after:avoid}.et-report .et-pair{display:block}
 .et-report .et-detail,.et-report .et-plot{break-inside:avoid}.et-report summary strong::before{display:none}}`;
 
+function reliability(a, b) {
+  const interval = a.confidence95 ? a.confidence95.join("–") + "%" : "—";
+  const issues = Object.entries(a.failureTypes).sort(([, x], [, y]) => y - x);
+  return `<h3>Reliability</h3>
+  <div><strong>${percent(a.firstPassRate)} first try</strong> · ${a.firstPassed} of ${a.firstObserved} observed samples · 95% interval ${interval}</div>
+  <div class="et-muted">${a.samples} samples · ${a.attempts} attempts · ${a.flaky} flaky scenarios${b ? ` · Baseline ${percent(b.firstPassRate)} first try, ${b.flaky} flaky` : ""}</div>
+  ${issues.length ? `<div class="et-issues">${issues.map(([type, count]) => `<span>${safe(type)} × ${count}</span>`).join("")}</div>` : ""}`;
+}
+function sampleDetails(r) {
+  if (!(r.samples?.length > 1 || r.attempts > 1)) return "";
+  const a = stats([r]);
+  const log = (list, title) =>
+    list?.length
+      ? `<div class="et-muted">${title}</div><ol>${list.map((item) => `<li>${item.firstStatus && item.firstStatus !== item.status ? safe(item.firstStatus) + " → " : ""}${item.status} · ${ms(item.times.length ? Math.max(...item.times) : null)} peak${item.failureTypes?.length ? " · " + safe(item.failureTypes.join(", ")) : ""}${item.error ? " · " + safe(item.error) : ""}</li>`).join("")}</ol>`
+      : "";
+  return `<div class="et-attempts"><strong>${percent(a.firstPassRate)} first try</strong> · ${a.samples} samples · ${a.retries} retries${a.confidence95 ? " · 95% interval " + a.confidence95.join("–") + "%" : ""}
+ ${log(r.samples, "Samples")}${log(r.priorAttempts, "Retried attempts")}</div>`;
+}
 function detail(r, label) {
   if (!r) return "";
-  return `<div class="et-detail"><strong>${label} · ${safe(r.scenario.name)} · ${r.status}</strong>
+  return `<div class="et-detail"><strong>${label} · ${safe(r.scenario.name)} · ${statusOf(r)}</strong>
   <div class="et-muted">${safe(r.scenario.language || "")} · ${ms(peak(r))} peak · ${usd(r.costUsd)} · ${Number.isInteger(r.attempts) ? r.attempts : 1} attempt(s)${finite(r.wer) ? " · " + percent(100 * r.wer) + " WER" : ""}</div>
+  ${sampleDetails(r)}
   ${r.transcript ? `<div>Transcript · ${safe(r.transcript)}</div>` : ""}
   ${r.error ? `<div class="et-bad">${safe(r.error)}</div>` : ""}
   <ul>${(r.checks || []).map((c) => `<li class="${c.ok ? "et-good" : "et-bad"}">${c.ok ? "Pass" : "Fail"} · ${safe(c.label)}</li>`).join("")}</ul>
@@ -222,7 +353,7 @@ function plot(a, b) {
   const bar = (v, base = false) =>
     `<span class="${base ? "et-baseline" : ""}" style="width:${finite(v) ? (v / maximum) * 100 : 0}%"></span>`;
   return (
-    `<h3>Turn latency</h3><div class="et-muted">${b ? "Baseline (gray) → candidate (teal) · " : ""}${a.turns} completed turns in the selected run</div>` +
+    `<h3>Turn latency</h3><div class="et-muted">${b ? "Baseline (gray) → candidate (teal) · " : ""}${a.turns} completed turns across all attempts</div>` +
     [
       ["Median", "p50Ms"],
       ["Mean", "avgMs"],
@@ -236,7 +367,7 @@ function plot(a, b) {
       .join("")
   );
 }
-function body(run, base, expand = false) {
+function body(run, base, expand = false, reviews = []) {
   validateReport(run);
   const diff = base ? compareRuns(base, run) : null;
   const a = diff?.candidate || stats(run.results),
@@ -248,17 +379,19 @@ function body(run, base, expand = false) {
     run.results.map((r, i) => ({
       candidateIndex: i,
       name: r.scenario.name,
-      after: r.status,
-      change: r.status,
+      after: statusOf(r),
+      change: statusOf(r),
     }));
   const changes = diff
-    ? `<div><strong class="et-bad">${diff.regressions} regressions</strong> · <strong class="et-good">${diff.fixes} fixed</strong> · ${diff.comparable} comparable</div>
+    ? `<div><strong class="et-bad">${diff.regressions} regressions</strong> · <strong class="et-good">${diff.fixes} fixed</strong> · ${diff.comparable} comparable · <strong class="${diff.complete ? "et-good" : "et-bad"}">${percent(diff.coverage * 100)} baseline coverage</strong></div>
+    ${diff.complete ? "" : '<div class="et-bad">Incomplete comparison. One or more baseline tests changed or disappeared.</div>'}
     <div class="et-muted">${diff.added} added · ${diff.removed} removed · ${diff.changed} changed. Totals cover each whole run. Only unchanged tests count toward regressions.</div>`
     : "";
   return `<div class="et-report">
   <div class="et-muted">${base ? "Baseline · " + safe(runLabel(base)) + "<br>Candidate · " : ""}${safe(runLabel(run))}</div>
   <div class="et-numbers">${tile("Pass rate", percent(a.passRate), percent(b?.passRate))}${tile("Failed / errors", a.failed + " / " + a.errors, b?.failed + " / " + b?.errors)}${tile("P95 latency", ms(a.p95Ms), ms(b?.p95Ms))}${tile("Known cost", usd(a.costUsd), usd(b?.costUsd))}</div>
   ${changes}<div class="et-muted">${a.passed} of ${a.total} passed · ${a.retries} retries · Cost available for ${a.priced} of ${a.total} tests${b ? ` (baseline ${b.priced} of ${b.total})` : ""}</div>
+  ${reliability(a, b)}
   ${plot(a, b)}<h3>Scenarios</h3>
   ${rows
     .map((row) => {
@@ -266,27 +399,33 @@ function body(run, base, expand = false) {
         base && row.baseIndex != null ? base.results[row.baseIndex] : null;
       const after =
         row.candidateIndex != null ? run.results[row.candidateIndex] : null;
-      const tone = ["Regression", "Error", "Failed"].includes(row.change)
+      const review = after && reviews[row.candidateIndex];
+      const tone = ["Regression", "Error", "Failed", "Flaky"].includes(
+        row.change,
+      )
         ? "et-bad"
         : ["Fixed", "Passed"].includes(row.change)
           ? "et-good"
           : "";
-      return `<details ${expand ? "open" : ""} data-et-kind="${row.change}"><summary><div><strong>${safe(row.name)}</strong>
+      return `<details ${expand ? "open" : ""} data-et-index="${row.candidateIndex ?? ""}" data-et-kind="${row.change}"><summary><div><strong>${safe(row.name)}</strong>
     <span class="et-muted">${base ? (row.before || "—") + " → " + (row.after || "—") : ms(peak(after)) + " peak"}</span><span class="${tone}">${row.change}</span></div></summary>
     ${row.fields?.length ? '<div class="et-muted">Changed fields · ' + safe(row.fields.join(", ")) + "</div>" : ""}
-    <div class="et-pair">${detail(before, "Baseline")}${detail(after, base ? "Candidate" : "Result")}</div></details>`;
+    <div class="et-pair">${detail(before, "Baseline")}${detail(after, base ? "Candidate" : "Result")}</div>
+    ${review && (review.verdict || review.note) ? `<div class="et-chat"><strong>Human review · ${safe(review.verdict || "Unrated")}</strong> ${safe(review.note || "")}</div>` : ""}</details>`;
     })
     .join("")}</div>`;
 }
-export function reportHTML(run, baseline = null) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>EchoTest · ${safe(run.name || "Results")}</title><style>body{margin:3% auto;width:92%;max-width:960px;font:14px system-ui,sans-serif;color:#132b41} ${css}</style></head><body><h1>EchoTest · ${baseline ? "Run comparison" : "Test report"}</h1>${body(run, baseline, true)}</body></html>`;
+export function reportHTML(run, baseline = null, reviews = []) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>EchoTest · ${safe(run.name || "Results")}</title><style>body{margin:3% auto;width:92%;max-width:960px;font:14px system-ui,sans-serif;color:#132b41} ${css}</style></head><body><h1>EchoTest · ${baseline ? "Run comparison" : "Test report"}</h1>${body(run, baseline, true, reviews)}</body></html>`;
 }
-function saveReport(html) {
+function saveReport(
+  html,
+  name = "echotest.html",
+  type = "text/html;charset=utf-8",
+) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([html], { type: "text/html;charset=utf-8" }),
-  );
-  link.download = "echotest.html";
+  link.href = URL.createObjectURL(new Blob([html], { type }));
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
@@ -309,6 +448,7 @@ function printReport(html) {
 }
 export function openReports(runs = []) {
   const history = runs.slice();
+  const notes = new Map();
   const d = document.createElement("dialog");
   d.className = "et-comparison";
   d.setAttribute("aria-label", "Reports and comparisons");
@@ -318,8 +458,8 @@ export function openReports(runs = []) {
   <label>Candidate<select id="et-run"></select></label></div>
   <div class="et-actions"><button type="button" id="et-import">Import JSON</button>
   <input type="file" hidden accept=".json" id="et-file">
-  <button type="button" id="et-save">Download HTML</button><button type="button" id="et-print">Print / Save PDF</button></div>
-  <p>Exports include full transcripts. Imported reports stay here until you close this window.</p>
+  <button type="button" id="et-notes" disabled>Export reviews</button><button type="button" id="et-save">Download HTML</button><button type="button" id="et-print">Print / Save PDF</button></div>
+  <p>HTML and PDF include transcripts and notes. Export your reviews before closing. Notes and imports stay in this dialog.</p>
   <p class="bad" role="alert"></p><div id="et-body"></div>`;
   document.body.append(d);
   const q = (selector) => d.querySelector(selector);
@@ -348,6 +488,37 @@ export function openReports(runs = []) {
     }
     q("#et-body").innerHTML = body(run, base);
     const list = [...d.querySelectorAll("[data-et-kind]")];
+    if (!notes.has(run))
+      notes.set(
+        run,
+        run.results.map(() => ({ verdict: "", note: "" })),
+      );
+    const reviews = notes.get(run);
+    const enable = () => {
+      q("#et-notes").disabled = !reviews.some((r) => r.verdict || r.note);
+    };
+    enable();
+    for (const el of list) {
+      if (el.dataset.etIndex === "") continue;
+      const review = reviews[Number(el.dataset.etIndex)];
+      const box = document.createElement("div");
+      box.className = "et-review";
+      box.innerHTML =
+        '<label>Candidate review<select><option value="">Unrated</option><option>Correct</option><option>Incorrect</option><option>Uncertain</option></select></label><label>Reviewer note<textarea rows="2" maxlength="2000" placeholder="Add evidence or next steps"></textarea></label>';
+      const verdict = box.querySelector("select"),
+        note = box.querySelector("textarea");
+      verdict.value = review.verdict;
+      note.value = review.note;
+      verdict.onchange = () => {
+        review.verdict = verdict.value;
+        enable();
+      };
+      note.oninput = () => {
+        review.note = note.value;
+        enable();
+      };
+      el.append(box);
+    }
     const select = document.createElement("select");
     select.setAttribute("aria-label", "Filter scenarios");
     select.add(new Option("All scenarios", ""));
@@ -390,7 +561,40 @@ export function openReports(runs = []) {
       file.value = "";
     }
   };
-  const html = () => reportHTML(history[a.value], history[b.value]);
+  q("#et-notes").onclick = () => {
+    const run = history[a.value];
+    const reviews = notes.get(run).flatMap(({ verdict, note }, i) => {
+      if (!verdict && !note) return [];
+      const { scenario } = run.results[i];
+      const status = statusOf(run.results[i]);
+      return [
+        {
+          scenarioId: scenario.id ?? null,
+          name: scenario.name,
+          status,
+          verdict: verdict || "Unrated",
+          note,
+        },
+      ];
+    });
+    saveReport(
+      JSON.stringify(
+        {
+          schemaVersion: 2,
+          kind: "human-reviews",
+          agent: run.name ?? null,
+          date: run.date ?? null,
+          reviews,
+        },
+        null,
+        2,
+      ),
+      "echotest-reviews.json",
+      "application/json",
+    );
+  };
+  const html = () =>
+    reportHTML(history[a.value], history[b.value], notes.get(history[a.value]));
   q("#et-save").onclick = () => saveReport(html());
   q("#et-print").onclick = () => printReport(html());
   options(0, history.length > 1 ? 1 : -1);

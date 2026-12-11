@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.1.0
+
+- Fixed the six release-review grading cases. Added intent, schedule, multi-turn, tool and structured outcome rules.
+- Added repeats, first-attempt statistics, flaky results, strict coverage checks, quality gates, YAML, masked JSON, JUnit and human review notes.
+- Fixed lost edits across tabs with atomic merging, conflict warnings and five local suite recovery snapshots.
+- Added adaptive simulation, a synthetic calibration set and optional SDK integrations for OpenAI Realtime, LiveKit, Retell, Vapi and ElevenLabs.
+- Added an optional Docker and PostgreSQL job service, Python client, OpenAPI definition and local editor and CI integrations.
+
+### Upgrade notes
+
+Close other EchoTest tabs before upgrading IndexedDB. Unmodified built-in suites migrate automatically. Back up custom suites before restoring new samples. Legacy JSON arrays are supported. Dashboard suite exports now use schemaVersion 2. Previously recovered retries can appear as flaky in comparisons. Retry policies and comparison exits are stricter. Check the CLI guide before using 2.1 as a required CI check. Review the privacy guide before sharing exports or snapshots.
+
 ## 2.0.0
 
 - Added numeric, exact, isolated regex and typed JSON checks. Hardened booking, opening hours and pricing scenarios against three known false positives.

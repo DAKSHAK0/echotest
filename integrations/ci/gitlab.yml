@@ -1,0 +1,20 @@
+echotest-smoke:
+  image: node:22-bookworm-slim
+  timeout: 15m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - npm ci --ignore-scripts
+    - |
+      set -- --junit
+      if [ "$CI_PIPELINE_SOURCE" = "schedule" ] && [ "$CI_COMMIT_REF_PROTECTED" = "true" ] && [ "$ECHOTEST_STAGING" = "enabled" ]; then
+        set -- "$@" --staging
+        if [ "$ECHOTEST_NOTIFY" = "enabled" ]; then set -- "$@" --notify; fi
+      fi
+      node integrations/ci/check.mjs "$@"
+  artifacts:
+    when: always
+    expire_in: 1 day
+    reports:
+      junit: echotest-junit.xml

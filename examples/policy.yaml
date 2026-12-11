@@ -1,0 +1,13 @@
+schemaVersion: 2
+suite: examples/smoke.yaml
+repeat: 3
+retries: 1
+retry_on: transient
+quality_gate:
+  minimum_pass_rate: 95
+  minimum_coverage: 100
+  maximum_regressions: 0
+  maximum_flaky_tests: 0
+  maximum_p95_latency_ms: 1500
+  maximum_error_rate: 2
+  fail_on_removed_tests: true

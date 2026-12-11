@@ -1,0 +1,51 @@
+x-app: &app
+  image: echotest-platform:2.1
+x-env: &env
+  DATABASE_URL: postgres://echo:${DB_PASSWORD:?set DB_PASSWORD}@db/echo
+  DATA_KEY: ${DATA_KEY:?set DATA_KEY}
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: echo
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "echo"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  migrate:
+    <<: *app
+    environment: *env
+    command: migrate
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build: .
+    <<: *app
+    environment:
+      <<: *env
+      API_USERS: ${API_USERS:?set API_USERS}
+      OIDC: ${OIDC:-}
+      DAILY_TURNS: ${DAILY_TURNS:-1000}
+      BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${ECHO_PORT:-3220}:3220"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    <<: *app
+    command: worker
+    environment:
+      <<: *env
+      AGENTS: ${AGENTS:?set AGENTS}
+      NOTIFICATIONS: ${NOTIFICATIONS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  data:

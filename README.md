@@ -25,10 +25,10 @@ Select **Demo agent → JSON webhook**. Name it **Local example**, enter `http:/
 
 ## Use the CLI
 
-With Node.js 22+, use a source checkout or install the package from GitHub Releases. No runtime dependencies are required.
+With Node.js 22+, use a source checkout or install the package from GitHub Releases. The dashboard is self-contained. The CLI uses the yaml package for YAML files.
 
 ```sh
-npm install --save-dev https://github.com/DAKSHAK0/echotest/releases/download/v2.0.0/echotest-2.0.0.tgz
+npm install --save-dev https://github.com/DAKSHAK0/echotest/releases/download/v2.1.0/echotest-2.1.0.tgz
 npx echotest init sample.json
 npx echotest run sample.json --demo --out baseline.json
 ```
@@ -42,6 +42,26 @@ npx echotest report candidate.json --baseline baseline.json --out comparison.htm
 ```
 
 Use fresh filenames. From the repository root, `node cli.mjs` works in place of `npx echotest`. The [CLI guide](CLI.md) includes OpenAI, compatible providers, AI generation, retry limits, cost rates, example suites and CI exit codes.
+
+## New in 2.1
+
+The retry policy targets temporary transport errors by default. A recovered failure or inconsistent repetition is **Flaky**. Use **Quality gate** to see exactly which deployment rules failed. A comparison now rejects missing or changed baseline coverage by default. Without a baseline, only absolute thresholds apply.
+
+```sh
+npx echotest run sample.json --repeat 3 --out repeated.json --junit results.xml
+npx echotest gate repeated.json --baseline candidate.json
+```
+
+Use a sandbox endpoint. The commands above assume AGENT_URL is exported. Repetitions can repeat real actions and incur charges.
+
+| More tools | Purpose |
+| --- | --- |
+| [Rules and outcomes](ASSERTIONS.md) | Validate dates, times, intent, structured actions and tool calls |
+| [Simulator and benchmark](AI.md) | Try adaptive conversations and calibrate a judge against independently reviewed labels |
+| [Data handling](PRIVACY.md) | Export masked JSON and understand what remains sensitive |
+| [Self-hosted API](platform/README.md) · [Python](python/README.md) | Queue text evaluations with PostgreSQL, isolated workspaces and encrypted payloads |
+| [CI integrations](integrations/ci/README.md) | GitHub summaries, scheduled checks, GitLab JUnit and opt-in notifications |
+| [VS Code](integrations/vscode/README.md) | Run local commands from a trusted checkout |
 
 ## Choose the right test
 
@@ -59,7 +79,7 @@ For a text webhook EchoTest posts the conversation so far as `{"messages":[{"rol
 
 Chat mode sends `{model, messages}` to a full non-streaming chat completions URL. Configure business instructions on the agent or adapter. Use HTTPS or local HTTP. Browser requests need CORS support. Use the CLI when CORS blocks access. Each retry repeats the full conversation and can repeat charges or actions. Keep live booking, payment and messaging tools disabled.
 
-The voice lab uses local echo by default. Live streaming needs an adapter implementing the documented WebSocket protocol. A phone carrier connection is outside the project. AI scoring depends on the quality of the reference and model. Inspect failures manually. Costs include only available agent pricing and can exclude judge, speech and generation fees.
+The voice lab uses local echo by default. For provider sessions, use the local SDK server described in [Voice lab](VOICE.md) or connect a custom WebSocket adapter. A phone carrier connection is outside the project. AI scoring depends on the quality of the reference and model. Inspect failures manually. Costs include only available agent pricing and can exclude judge, speech and generation fees.
 
 ## Architecture
 
@@ -81,7 +101,7 @@ flowchart LR
 
 ## Privacy and maintenance
 
-Use synthetic samples. Agent and AI settings are session-only. IndexedDB holds the suite and up to 100 runs in this browser. Clear history and restore samples to remove saved tests and runs. Team sharing, exports and CI artifacts can include raw replies or audio. Use the CLI or a trusted local copy for private work. See [Security](SECURITY.md).
+Use synthetic samples. Agent and AI settings are session-only. IndexedDB holds the suite and up to 100 runs in this browser. To remove all saved test data, clear history, restore samples and delete suite backups in Manage backups. Up to five prior versions can contain recordings. Team sharing, exports and CI artifacts can include raw replies or audio. Use the CLI or a trusted local copy for private work. See [Security](SECURITY.md).
 
 `npm ci`, `npm test` and `npm run build` install development tools, test the project and regenerate the portable dashboard. Commit the generated HTML with browser changes. The manual **Evaluate agent** workflow uses repository secrets `AGENT_URL`, optional `AGENT_KEY` and optional `AGENT_MODEL`. Run on a trusted branch with public-safe fixtures only. CI artifacts can be readable by others.
 

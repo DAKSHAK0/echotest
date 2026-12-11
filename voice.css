@@ -99,3 +99,21 @@ dialog.vl {
   white-space: normal;
   margin-top: 10px;
 }
+.vl [hidden] {
+  display: none !important;
+}
+.vl .vl-stats {
+  background: #edf8f7;
+  color: #355958;
+  margin-top: 6px;
+}
+.vl .vl-stats strong {
+  color: #15453e;
+}
+.vl #vl-export {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.vl #vl-native {
+  line-height: 1.5;
+}

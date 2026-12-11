@@ -41,7 +41,7 @@ async function body(req) {
   fail(400, "Expected a JSON object.");
 }
 const digest = (token) => createHash("sha256").update(token).digest();
-export function teamServer({ members, dir = ".echotest-team" }) {
+export function teamServer({ members, roles = {}, dir = ".echotest-team" }) {
   const identities = Object.entries(members);
   if (
     !identities.length ||
@@ -56,6 +56,17 @@ export function teamServer({ members, dir = ".echotest-team" }) {
     throw Error(
       "Provide distinct member tokens of 32–256 URL-safe characters and names up to 60 characters.",
     );
+  if (
+    !roles ||
+    typeof roles !== "object" ||
+    Array.isArray(roles) ||
+    Object.entries(roles).some(
+      ([name, role]) =>
+        !Object.hasOwn(members, name) ||
+        !["admin", "editor", "reviewer", "viewer"].includes(role),
+    )
+  )
+    throw Error("Use known team member names and valid roles.");
   const keys = identities.map(([name, key]) => [name, digest("Bearer " + key)]);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, "workspace.json");
@@ -95,10 +106,25 @@ export function teamServer({ members, dir = ".echotest-team" }) {
       const auth = digest(req.headers.authorization || "");
       const author = keys.find(([, key]) => timingSafeEqual(key, auth))?.[0];
       if (!author) fail(401, "Enter your personal team token.");
+      const role = Object.hasOwn(roles, author)
+        ? roles[author]
+        : Object.keys(roles).length
+          ? "viewer"
+          : "editor";
+      const visible = (item) => !item.private || item.owner === author;
       const id = match[1];
       const method = req.method;
       if (!id && method === "GET")
-        return send({ author, items: items.map(({ data, ...item }) => item) });
+        return send({
+          author,
+          role,
+          items: items.filter(visible).map(({ data, ...item }) => item),
+        });
+      if (
+        method !== "GET" &&
+        (role === "viewer" || (role === "reviewer" && method !== "PATCH"))
+      )
+        fail(403, "Your role does not permit this action.");
       const input = ["POST", "PUT", "PATCH"].includes(method)
         ? await body(req)
         : {};
@@ -113,6 +139,8 @@ export function teamServer({ members, dir = ".echotest-team" }) {
       if (!id && method === "POST") {
         const item = {
           id: randomUUID(),
+          owner: author,
+          private: input.private === true,
           name: short(input.name),
           kind: input.kind,
           data: payload(input.kind),
@@ -124,7 +152,7 @@ export function teamServer({ members, dir = ".echotest-team" }) {
         persist([item, ...items]);
         return send({ id: item.id }, 201);
       }
-      const item = items.find((x) => x.id === id);
+      const item = items.find((x) => x.id === id && visible(x));
       if (!item) fail(404, "Item missing. Refresh the workspace.");
       if (method === "GET") return send(item);
       if (req.headers["if-match"] !== '"' + item.version + '"')
@@ -132,7 +160,11 @@ export function teamServer({ members, dir = ".echotest-team" }) {
           412,
           "Someone updated this item. Refresh and review their changes.",
         );
-      const next = { ...item, version: item.version + 1 };
+      const next = {
+        ...item,
+        owner: item.owner ?? item.author,
+        version: item.version + 1,
+      };
       if (method === "PATCH") {
         if (item.notes.length >= 100) fail(409, "Discussion is full.");
         next.notes = [
@@ -149,8 +181,8 @@ export function teamServer({ members, dir = ".echotest-team" }) {
         next.date = date;
         next.author = author;
       } else if (method === "DELETE") {
-        if (author !== item.author)
-          fail(403, "Only the latest publisher can delete this item.");
+        if (role !== "admin" && author !== next.owner)
+          fail(403, "Only the owner or an administrator can delete this item.");
         persist(items.filter((x) => x !== item));
         return send({ deleted: true });
       } else fail(405, "Unsupported operation.");
@@ -178,7 +210,11 @@ if (
         ]),
       )
     : JSON.parse(process.env.ECHOTEST_MEMBERS);
-  const server = teamServer({ members, dir: process.env.ECHOTEST_TEAM_DIR });
+  const server = teamServer({
+    members,
+    roles: JSON.parse(process.env.ECHOTEST_ROLES || "{}"),
+    dir: process.env.ECHOTEST_TEAM_DIR,
+  });
   server.listen(Number(process.env.PORT || 3211), "127.0.0.1", () => {
     console.log(
       "Open http://127.0.0.1:" + server.address().port + "/ and choose Team.",

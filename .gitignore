@@ -4,3 +4,7 @@ report.json
 .DS_Store
 .echotest-team/
 *.tgz
+
+__pycache__/
+*.pyc
+*.dump

@@ -1,0 +1,16 @@
+{
+  "name": "echotest-voice-connectors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@elevenlabs/client": "1.42.0",
+    "@vapi-ai/web": "3.1.1",
+    "esbuild": "0.28.2",
+    "livekit-client": "2.26.3",
+    "livekit-server-sdk": "2.20.2",
+    "retell-client-js-sdk": "3.0.5"
+  }
+}

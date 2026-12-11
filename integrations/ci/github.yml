@@ -1,0 +1,33 @@
+name: EchoTest smoke checks
+on:
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Offline suite and PR job summary
+        run: node integrations/ci/check.mjs
+      - name: Scheduled staging checks
+        if: github.event_name == 'schedule' && vars.ECHOTEST_STAGING == 'enabled'
+        env:
+          AGENT_URL: ${{ secrets.AGENT_URL }}
+          AGENT_MODEL: ${{ secrets.AGENT_MODEL }}
+          AGENT_KEY: ${{ secrets.AGENT_KEY }}
+          ECHOTEST_WEBHOOK: ${{ vars.ECHOTEST_NOTIFY == 'enabled' && secrets.ECHOTEST_WEBHOOK || '' }}
+          NOTIFY: ${{ vars.ECHOTEST_NOTIFY }}
+        run: |
+          args=(--staging)
+          if [[ "$NOTIFY" == "enabled" ]]; then args+=(--notify); fi
+          node integrations/ci/check.mjs "${args[@]}"
