@@ -153,6 +153,7 @@ async function exercise(name, origin) {
     }
     await click(b, "Synthetic customers");
     await click(b, "Run demo cohort");
+    await expectText(b, "dialog[open] [role=status]", "Reached the turn cap");
     await expectText(b, "dialog[open] section", "p95");
     assert.match(
       await b.locator("#co-progress").innerText(),

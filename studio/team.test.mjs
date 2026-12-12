@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { applyFrame, alertFor, monitorURL, mood } from "./monitor.mjs";
 import { prepareJob, platformReport } from "./workspace.mjs";
@@ -69,9 +69,7 @@ test("Platform client allows only supported job data and completed reports", () 
   );
 });
 
-const executablePath =
-  process.env.CHROMIUM_PATH ||
-  ["/usr/bin/chromium", "/usr/bin/google-chrome"].find(existsSync);
+const executablePath = process.env.CHROMIUM_PATH;
 test(
   "Studio monitor and platform controls operate in Chromium",
   { skip: !executablePath, timeout: 30000 },

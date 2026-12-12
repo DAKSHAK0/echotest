@@ -32,6 +32,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright-core install --with-deps ${{ matrix.engine }}
+      - name: Exercise Studio modules with Playwright Chromium
+        if: matrix.engine == 'chromium'
+        run: |
+          export CHROMIUM_PATH="$(node -p "require('playwright-core').chromium.executablePath()")"
+          node --test studio/builder.test.mjs studio/team.test.mjs
       - run: node qa/browser.mjs ${{ matrix.engine }}
   compose:
     runs-on: ubuntu-latest
@@ -43,6 +48,6 @@ jobs:
       - run: node platform/setup.mjs
       - run: docker compose build api
       - run: docker compose up -d --no-build --scale worker=2
-      - run: curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3220/healthz && python3 -B qa/check_service.py
+      - run: curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:3220/healthz && python3 -B qa/check_service.py
       - if: always()
         run: docker compose down

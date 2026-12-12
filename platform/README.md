@@ -10,7 +10,7 @@ From the repository root with Node.js 22+ and Docker Compose v2, use a fresh che
 node platform/setup.mjs
 docker compose build api
 docker compose up -d --no-build --scale worker=2
-curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:3220/healthz
+curl --retry 15 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:3220/healthz
 python3 -B qa/check_service.py
 ```
 
