@@ -51,6 +51,17 @@ test("Queue, isolation, replay protection, budget, retention and report encrypti
     429,
   );
   assert.equal((await call(3, path)).status, 404);
+  assert.match(
+    await (await fetch("http://127.0.0.1:" + app.address().port + "/")).text(),
+    /EchoTest/,
+  );
+  assert.equal((await call(-1, "runs")).status, 401);
+  assert.deepEqual((await (await call(3, "runs")).json()).jobs, []);
+  const listing = await (await call(2, "runs")).json();
+  assert.equal(listing.role, "viewer");
+  assert.equal(listing.jobs[0].actor, "member1");
+  assert.equal(listing.jobs[0].id, job.id);
+  assert(!("payload" in listing.jobs[0]));
   const opts = { secret, agents: { demo: { demo: true } } };
   assert(await workOne(db, opts));
   assert(!(await workOne(db, opts)));

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+const dashboard = readFileSync(new URL("../index.html", import.meta.url));
 import {
   randomUUID,
   randomBytes,
@@ -149,6 +151,16 @@ export function api(db, { secret, users, oidc, dailyTurns = 1000 }) {
           await db.query("select 1");
           return send(200, { ok: true });
         }
+        if (path === "/" && req.method === "GET") {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+          });
+          return res.end(dashboard);
+        }
         const user = await auth(req.headers.authorization);
         if (!user) fail(401, "Authentication required");
         const { tenant, actor, role } = user;
@@ -157,6 +169,13 @@ export function api(db, { secret, users, oidc, dailyTurns = 1000 }) {
         const record = count?.bucket === bucket ? count : { bucket, n: 0 };
         requests.set(user, record);
         if (++record.n > 120) fail(429, "Slow down");
+        if (req.method === "GET" && path === "/v1/runs") {
+          const jobs = await db.query(
+            "select j.id,j.state,j.created,j.finished,e.actor from echo_jobs j left join echo_events e on j.tenant=e.tenant and j.id=e.job and e.action='submit' where j.tenant=$1 order by j.created desc limit 100",
+            [tenant],
+          );
+          return send(200, { tenant, role, jobs: jobs.rows });
+        }
         if (req.method === "GET" && path === "/v1/metrics") {
           const stats = await db.query(
             "select state,count(*)::int as count from echo_jobs where tenant=$1 group by state",

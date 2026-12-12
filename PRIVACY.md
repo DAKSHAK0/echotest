@@ -22,3 +22,7 @@ The first command refuses to overwrite an existing destination. It works offline
 Run quality gates and comparisons on the trusted originals. Different inputs can become identical once masked. Never treat the masked output as proof that a test was unchanged.
 
 For CI, create the minimized file in a separate directory and upload only the specifically reviewed artifact. Keep raw reports, logs, JUnit output, screenshots, team data and free-form reviewer notes private. This command processes one run file and does not redact previously written artifacts, stored browser history, network requests or the service receiving prompts.
+
+## Studio
+
+Review imported conversations locally before any connected test. Masking can miss personal details and cannot remove voices from recordings. Audio, extracted scenarios, saved transcripts and hidden backups may be sensitive. Session prompts are sent to the configured chat endpoint after approval. Models may repeat them in replies. Trace exports include timings and optional usage metadata. Review imported provider traces for sensitive attributes. The call monitor requires per-call consent and a trusted bridge. See [monitoring](studio/TEAM.md) and [replay](studio/AI.md).

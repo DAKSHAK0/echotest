@@ -24,6 +24,14 @@ paths:
                   ok: {type: boolean}
         default: {$ref: '#/components/responses/Error'}
   /v1/runs:
+    get:
+      operationId: listRuns
+      summary: Latest 100 job summaries for the authenticated tenant
+      responses:
+        '200':
+          description: Tenant, caller role and jobs with id, state, actor, created and finished
+        '401':
+          description: Authentication required
     post:
       operationId: submit
       summary: Submit a text suite as runner or admin

@@ -1,0 +1,131 @@
+dialog.sv-lab {
+  width: min(735px, 95vw);
+  padding: 24px;
+}
+.sv-lab [hidden] {
+  display: none !important;
+}
+.sv-lab header,
+.sv-lab .sv-buttons,
+.sv-lab .sv-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.sv-lab header {
+  justify-content: space-between;
+  border-bottom: 1px solid #edf2f5;
+  padding-bottom: 14px;
+}
+.sv-lab header small {
+  display: block;
+  color: #006d63;
+  margin-bottom: 6px;
+  font-weight: 650;
+}
+.sv-lab fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.sv-lab .sv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 14px;
+}
+.sv-lab .sv-thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sv-lab label {
+  margin: 12px 0 6px;
+  line-height: 1.45;
+}
+.sv-lab .sv-buttons {
+  margin: 14px 0;
+}
+.sv-lab .sv-buttons .primary {
+  margin: 0;
+}
+.sv-lab button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sv-lab button {
+  white-space: normal;
+}
+.sv-lab details {
+  padding: 12px 0;
+  border-top: 1px solid #dde7ea;
+  margin-top: 8px;
+}
+.sv-lab summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.sv-lab p[role="status"],
+.sv-lab p[data-v="demoScore"] {
+  color: #006457;
+  font-weight: 540;
+  margin: 14px 0;
+}
+.sv-lab .sv-score {
+  margin: 14px 0;
+  background: #102236;
+  color: #ecf9ff;
+  border-radius: 13px;
+  padding: 15px 20px;
+}
+.sv-lab .sv-score strong {
+  font-size: 30px;
+  letter-spacing: -1px;
+  color: #84f6dd;
+}
+.sv-lab .sv-sample {
+  border: 1px solid #dce4ed;
+  border-radius: 12px;
+  padding: 13px;
+  background: #f7fbfc;
+}
+.sv-lab .sv-sample canvas,
+.sv-lab audio {
+  display: block;
+  margin: 8px 0;
+  width: 100%;
+  height: 38px;
+}
+.sv-lab a {
+  color: #006457;
+  font-size: 13px;
+}
+.sv-lab .sv-group {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr 54px;
+  align-items: center;
+  gap: 14px;
+  margin: 9px 0;
+  font-size: 13px;
+}
+.sv-lab progress {
+  width: 100%;
+  accent-color: #008779;
+}
+.sv-lab .sv-group span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 570px) {
+  dialog.sv-lab {
+    padding: 16px;
+  }
+  .sv-lab .sv-grid {
+    grid-template-columns: 1fr;
+    row-gap: 6px;
+  }
+  .sv-lab .sv-buttons button {
+    font-size: 13px;
+    padding: 9px 11px;
+  }
+}

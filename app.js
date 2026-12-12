@@ -1,3 +1,5 @@
+import { catalog, launch } from "./studio/catalog.mjs";
+import { validateReport } from "./reports.mjs";
 import { redactReport } from "./redaction.mjs";
 import oldDefaults from "./legacy-suite.json";
 import { gateRun, defaultPolicy } from "./gate.mjs";
@@ -25,7 +27,7 @@ const icon = (n, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[n]}</svg>`;
 const btn = (act, label, ico, cls = "", title = "") =>
   `<button type="button" data-action="${act}" class="${cls}" title="${esc(title || label)}" ${!label ? 'aria-label="' + esc(title) + '"' : ""}>${ico ? icon(ico) : ""}${esc(label)}</button>`;
-const tabs = ["Dashboard", "Scenarios", "Run history"];
+const tabs = ["Dashboard", "Scenarios", "Run history", "Studio"];
 let suite = structuredClone(defaults),
   runs = [],
   cfg = {},
@@ -258,7 +260,7 @@ function render() {
       btn(
         "tab:" + i,
         k,
-        ["LayoutDashboard", "Layers", "History"][i],
+        ["LayoutDashboard", "Layers", "History", "Blocks"][i],
         tab === i ? "active" : "",
       ),
     )
@@ -266,7 +268,7 @@ function render() {
   $("#agent").innerHTML =
     btn(
       "config",
-      cfg.name || "Demo agent",
+      (cfg.name || "Demo agent") + (cfg.systemPrompt ? " · Trial" : ""),
       cfg.url ? "Zap" : "FlaskConical",
       "agent",
     ) + btn("config", "", "Settings", "bare", "Agent settings");
@@ -290,15 +292,17 @@ function render() {
     "Last 100 runs stored in this browser",
   ][tab];
   main.innerHTML =
-    `${toolsBar()}<div class="heading"><div><h1>${["Test dashboard", "Scenarios", "Run history"][tab]}</h1><p>${esc(desc)}</p></div><div class="tools">${[btn("report", "Export report", "Download") + runButton, btn("import", "Import", "Upload") + btn("suite", "Export", "Download") + btn("new", "New scenario", "Plus", "primary"), btn("clear", "Clear history", "Trash2") + runButton][tab]}</div></div>` +
-    [
-      dashboard(),
-      `<section class="panel">${suite.map((s, i) => `<div class="line">${scenarioTitle(s)}<span>${esc(s.language)} · ${s.audio ? "Audio" : s.turns.length + " turn(s)"} · ${s.limit} ms${s.reference ? " · AI" : ""}</span>${btn("edit:" + i, "", "Pencil", "bare", "Edit " + s.name)}${btn("delete:" + i, "", "Trash2", "bare", "Delete " + s.name)}</div>`).join("")}</section><br>${btn("reset", "Restore sample suite", "RefreshCw") + btn("backups", "Manage backups", "History", "bare")}`,
-      `<section class="panel">${[...runs, sample].map((r, i) => `<div class="line"><strong>${esc(r.name)}</strong><span>${date(r)} · ${r.results.length} tests · ${rate(r)}% passed</span>${btn("view:" + i, "View", "ChevronRight")}</div>`).join("")}</section>`,
-    ][tab];
+    tab === 3
+      ? catalog(icon)
+      : `${toolsBar()}<div class="heading"><div><h1>${["Test dashboard", "Scenarios", "Run history"][tab]}</h1><p>${esc(desc)}</p></div><div class="tools">${[btn("report", "Export report", "Download") + runButton, btn("import", "Import", "Upload") + btn("suite", "Export", "Download") + btn("new", "New scenario", "Plus", "primary"), btn("clear", "Clear history", "Trash2") + runButton][tab]}</div></div>` +
+        [
+          dashboard(),
+          `<section class="panel">${suite.map((s, i) => `<div class="line">${scenarioTitle(s)}<span>${esc(s.language)} · ${s.audio ? "Audio" : s.turns.length + " turn(s)"} · ${s.limit} ms${s.reference ? " · AI" : ""}</span>${btn("edit:" + i, "", "Pencil", "bare", "Edit " + s.name)}${btn("delete:" + i, "", "Trash2", "bare", "Delete " + s.name)}</div>`).join("")}</section><br>${btn("reset", "Restore sample suite", "RefreshCw") + btn("backups", "Manage backups", "History", "bare")}`,
+          `<section class="panel">${[...runs, sample].map((r, i) => `<div class="line"><strong>${esc(r.name)}</strong><span>${date(r)} · ${r.results.length} tests · ${rate(r)}% passed</span>${btn("view:" + i, "View", "ChevronRight")}</div>`).join("")}</section>`,
+        ][tab];
   if (tab === 0) table();
   main.innerHTML +=
-    '<footer>EchoTest 2.1 · Local workspace · <a href="https://github.com/DAKSHAK0/echotest">GitHub</a></footer>';
+    '<footer>EchoTest 3.0 · Local workspace · <a href="https://github.com/DAKSHAK0/echotest">GitHub</a></footer>';
 }
 function show(title, html, submit, action) {
   modal.innerHTML = `<form><div class="row"><h2>${esc(title)}</h2>${btn("close", "", "X", "bare", "Close")}</div>${html}<p id="error"></p>${submit ? `<button class="primary">${submit}</button>` : ""}</form>`;
@@ -358,7 +362,7 @@ const input = (label, name, value = "", type = "text", extra = "required") =>
 function config() {
   show(
     "Agent settings",
-    `<label>Connection<select name="type"><option value="demo">Demo agent</option><option value="webhook">JSON webhook</option><option value="chat">OpenAI-compatible chat</option></select></label>
+    `${cfg.systemPrompt ? "<p>A trial system prompt is active. Saving settings clears it.</p>" : ""}<label>Connection<select name="type"><option value="demo">Demo agent</option><option value="webhook">JSON webhook</option><option value="chat">OpenAI-compatible chat</option></select></label>
 <p id="hint"></p><div id="remote">${input("Agent name", "name", cfg.name, "text", 'required maxlength="35"')}
 ${input("Full endpoint URL", "url", cfg.url, "url")}
 ${input("Model ID", "model", cfg.model)}
@@ -547,6 +551,44 @@ document.addEventListener("click", async (e) => {
   if (controller && act !== "stop")
     return notice("Stop the current run first.");
   switch (act) {
+    case "studio": {
+      try {
+        await launch(i, {
+          ...structuredClone({ cfg, ai, suite, runs, current }),
+          applyPrompt(text) {
+            if (cfg.type !== "chat") throw Error("Choose a chat agent.");
+            cfg.systemPrompt = text;
+            render();
+          },
+          addScenarios(list) {
+            const additions = structuredClone(validate(list));
+            const names = new Set(suite.map((s) => s.name)),
+              ids = new Set(suite.map((s) => s.id));
+            for (const s of additions) {
+              const base = s.name;
+              let n = 2;
+              while (names.has(s.name)) s.name = base + " (" + n++ + ")";
+              names.add(s.name);
+              if (!s.id || ids.has(s.id)) s.id = crypto.randomUUID();
+              ids.add(s.id);
+            }
+            suite = validate([...suite, ...additions]);
+            save();
+            render();
+          },
+          addRun(run) {
+            const r = structuredClone(validateReport(run));
+            runs = [r, ...runs].slice(0, 100);
+            current = r;
+            save();
+            render();
+          },
+        });
+      } catch (e) {
+        notice(e.message);
+      }
+      break;
+    }
     case "sim":
       openSimulator(cfg, ai);
       break;

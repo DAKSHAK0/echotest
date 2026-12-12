@@ -1,6 +1,6 @@
 # Self-hosted evaluation API
 
-Use this optional service to submit text suites from a trusted network. The portable dashboard runs locally and does not synchronize to this service. The Python client and REST API use a PostgreSQL queue. Separate workers claim one job each with row locking, so Redis is unnecessary for this deployment.
+Use this optional service to submit text suites from a trusted network. Open http://127.0.0.1:3220/ and select **Studio → Team workspace**. The dashboard is public to anyone with network access to this service. API requests require authentication. Sign in using your personal token on a trusted deployment. GET /v1/runs lists up to 100 jobs in your tenant. Queue submission and report import are explicit. Separate copies of the portable dashboard cannot sign into this service. The Python client and REST API use a PostgreSQL queue. Separate workers claim one job each with row locking, so Redis is unnecessary for this deployment.
 
 ## Local demo
 
@@ -16,7 +16,7 @@ python3 -B qa/check_service.py
 
 The setup script writes a private .env file and refuses to replace an existing one. Keep the generated encryption key separate from backups. The smoke test expects the original demo configuration. Four requests share two unique idempotency keys. Expect two jobs with six of eight tests passing. The quality gate blocks both. Stop with `docker compose down`. The data volume remains.
 
-When the build network requires an internal certificate authority, use a trusted CA bundle with BuildKit. For example, `docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t echotest-platform:2.1 .` followed by the same Compose up command. The certificate file is only mounted for the dependency installation.
+When the build network requires an internal certificate authority, use a trusted CA bundle with BuildKit. For example, `docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t echotest-platform:3.0 .` followed by the same Compose up command. The certificate file is only mounted for the dependency installation.
 
 ## Configure a staging deployment
 

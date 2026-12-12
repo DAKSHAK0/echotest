@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0
+
+EchoTest 3.0 adds **Studio** to the portable dashboard. Open the [live demo](https://echotest-agents.darth-vaddeerrr.chatgpt.site) or download index.html. Start with **Studio → Synthetic customers → Run demo cohort**.
+
+- Build branching conversations, turn reviewed transcripts into tests and choose from 24 examples across eight industries.
+- Compare prompt changes in a staging session, test memory between sessions and benchmark models on the same suite.
+- Mix voice impairments and explore 40 synthetic Indian language cases. Regional speech checks require consented recordings.
+- Inspect OpenTelemetry traces, estimate costs and monitor consented conversations through a provider bridge.
+- Run a self-hosted team dashboard with PostgreSQL. Connect MCP tools or configure a GitHub App for PR summaries and optional baseline comparison.
+
+Existing schema v2 suites remain supported. Export your suite before upgrading. Use Node.js 22 or newer for the CLI. Server features require setup. Use staging endpoints with real actions disabled. Connected tests can incur costs. See the [setup guides](https://github.com/DAKSHAK0/echotest/tree/v3.0.0#studio-in-30) before connecting services.
+
 ## 2.1.0
 
 - Fixed the six release-review grading cases. Added intent, schedule, multi-turn, tool and structured outcome rules.

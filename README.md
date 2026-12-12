@@ -28,7 +28,7 @@ Select **Demo agent → JSON webhook**. Name it **Local example**, enter `http:/
 With Node.js 22+, use a source checkout or install the package from GitHub Releases. The dashboard is self-contained. The CLI uses the yaml package for YAML files.
 
 ```sh
-npm install --save-dev https://github.com/DAKSHAK0/echotest/releases/download/v2.1.0/echotest-2.1.0.tgz
+npm install --save-dev https://github.com/DAKSHAK0/echotest/releases/download/v3.0.0/echotest-3.0.0.tgz
 npx echotest init sample.json
 npx echotest run sample.json --demo --out baseline.json
 ```
@@ -43,7 +43,23 @@ npx echotest report candidate.json --baseline baseline.json --out comparison.htm
 
 Use fresh filenames. From the repository root, `node cli.mjs` works in place of `npx echotest`. The [CLI guide](CLI.md) includes OpenAI, compatible providers, AI generation, retry limits, cost rates, example suites and CI exit codes.
 
-## New in 2.1
+## Studio in 3.0
+
+Choose **Studio → Synthetic customers → Run demo cohort** for a first experiment. The default budget stops after at most 25 turns. Group the results by language or goal. Change the seed for a different sample. Demo replies and timing are scripted.
+
+| Goal | Where to start |
+| --- | --- |
+| Turn production examples into tests | [Mask, review, replay and extract cases](studio/AI.md) or test a suggested prompt edit on staging |
+| Design a conversation | [Branch on responses and test cross-session memory](studio/BUILDER.md) |
+| Broaden coverage | [24 industry examples and reproducible customer profiles](studio/COHORTS.md) |
+| Test speech | [Mix audio and check Indian language cases](studio/VOICE.md) |
+| Compare alternatives | [Rank models, project spend and inspect OpenTelemetry traces](studio/ANALYSIS.md) |
+| Run as a team | [Monitor a consented stream or use the hosted queue](studio/TEAM.md) |
+| Automate | [Local MCP tools](integrations/mcp/README.md) and [GitHub App for PR summaries](integrations/github-app/README.md) |
+
+Use staging endpoints with real actions disabled. Connected testing can incur charges. The public demo has no shared database, hosted credentials or call provider. Use the source archive for the optional Docker service.
+
+## Quality gates
 
 The retry policy targets temporary transport errors by default. A recovered failure or inconsistent repetition is **Flaky**. Use **Quality gate** to see exactly which deployment rules failed. A comparison now rejects missing or changed baseline coverage by default. Without a baseline, only absolute thresholds apply.
 

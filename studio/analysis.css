@@ -1,0 +1,126 @@
+dialog.et-analysis {
+  width: min(925px, 96vw);
+  padding: 24px;
+  overflow: auto;
+  color: #152c41;
+}
+.et-analysis .an-top,
+.et-analysis .an-fields,
+.et-analysis .an-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.et-analysis .an-top:first-child {
+  margin-top: 0;
+}
+.et-analysis .an-top button,
+.et-analysis .an-start {
+  font-size: 13px;
+  padding: 9px 12px;
+}
+.et-analysis .an-start {
+  background: #00786f;
+  color: white;
+  margin-top: 10px;
+}
+.et-analysis [role="alert"] {
+  color: #b32947;
+}
+.et-analysis .an-scroll {
+  overflow: auto;
+  margin: 12px 0;
+  border: 1px solid #e0e7ee;
+  border-radius: 10px;
+}
+.et-analysis .an-scroll table {
+  min-width: 600px;
+}
+.et-analysis .an-scroll th,
+.et-analysis .an-scroll td {
+  display: table-cell;
+  padding: 10px;
+  white-space: normal;
+  min-width: 70px;
+  cursor: auto;
+  color: inherit;
+}
+.et-analysis .an-scroll td:first-child {
+  max-width: 225px;
+}
+.et-analysis details {
+  margin-top: 12px;
+  padding: 12px 0;
+  border-top: 1px solid #dbe3eb;
+}
+.et-analysis summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.et-analysis .an-fields label,
+.et-analysis .an-metrics div {
+  flex: 1 1 145px;
+  min-width: 0;
+  margin: 0;
+}
+.et-analysis .an-metrics {
+  background: #122c40;
+  color: #dbe9f4;
+  border-radius: 13px;
+  padding: 19px;
+  font-size: 13px;
+}
+.et-analysis .an-metrics strong {
+  font-size: 20px;
+  display: block;
+  color: #71efd3;
+  margin-top: 5px;
+}
+.et-analysis .an-bars details {
+  margin: 0;
+}
+.et-analysis .an-bars summary {
+  display: grid;
+  grid-template-columns: minmax(80px, 28%) 1fr 86px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+}
+.et-analysis .an-bars summary > span:last-child {
+  text-align: right;
+}
+.et-analysis .an-track {
+  background: #edf2f7;
+  position: relative;
+  display: block;
+  height: 11px;
+  border-radius: 4px;
+}
+.et-analysis .an-track span {
+  height: 100%;
+  border-radius: 4px;
+  min-width: 2px;
+  position: absolute;
+}
+.et-analysis select[aria-label="Trace"] {
+  margin-top: 18px;
+}
+.et-analysis [hidden] {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  dialog.et-analysis {
+    padding: 14px;
+  }
+  .et-analysis .an-fields label,
+  .et-analysis .an-metrics div {
+    flex-basis: 118px;
+  }
+  .et-analysis .an-top button {
+    font-size: 12px;
+    padding: 7px;
+  }
+}

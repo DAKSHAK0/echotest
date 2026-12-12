@@ -1,5 +1,5 @@
 x-app: &app
-  image: echotest-platform:2.1
+  image: echotest-platform:3.0
 x-env: &env
   DATABASE_URL: postgres://echo:${DB_PASSWORD:?set DB_PASSWORD}@db/echo
   DATA_KEY: ${DATA_KEY:?set DATA_KEY}

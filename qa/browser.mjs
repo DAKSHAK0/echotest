@@ -132,10 +132,91 @@ async function exercise(name, origin) {
       ),
       "Mobile page overflow",
     );
+    await click(b, "Studio");
+    const launchers = b.locator(".catalog button");
+    assert.equal(await launchers.count(), 13);
+    assert(
+      await b.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    );
+    for (const tool of await launchers.all()) {
+      await tool.click();
+      const dialog = b.locator("dialog[open]");
+      await dialog.waitFor();
+      assert(
+        await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth + 2),
+        (await tool.getAttribute("aria-label")) + " overflow",
+      );
+      await b.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    }
+    await click(b, "Synthetic customers");
+    await click(b, "Run demo cohort");
+    await expectText(b, "dialog[open] section", "p95");
+    assert.match(
+      await b.locator("#co-progress").innerText(),
+      /2[45]\/25 turns/,
+    );
+    await b.keyboard.press("Escape");
+    await click(b, "Industry packs");
+    await click(b, "Add selected tests");
+    await expectText(b, "dialog[open]", "3 added");
+    await b.keyboard.press("Escape");
+    await click(b, "Scenarios");
+    await button(b, "Edit Healthcare · Appointment change").waitFor();
+    const trial = await browser.newPage();
+    trial.setDefaultTimeout(9000);
+    trial.on("dialog", (d) => d.accept());
+    trial.on("pageerror", (e) => errors.push(e.message));
+    const requests = [];
+    await trial.route(origin + "chat", (route) => {
+      const msgs = route.request().postDataJSON().messages;
+      requests.push(msgs);
+      return route.fulfill({
+        json: {
+          choices: [
+            {
+              message: {
+                content:
+                  msgs[0].role === "system"
+                    ? "Sorry for the duplicate charge."
+                    : "Refund guaranteed.",
+              },
+            },
+          ],
+        },
+      });
+    });
+    await dashboard(trial);
+    await click(trial, "Agent settings");
+    await trial.locator("[name=type]").selectOption("chat");
+    for (const [key, value] of Object.entries({
+      name: "Mock",
+      url: origin + "chat",
+      model: "trial-model",
+    }))
+      await trial.locator('[name="' + key + '"]').fill(value);
+    await click(trial, "Save settings");
+    await click(trial, "Studio");
+    await click(trial, "Prompt fixes");
+    await trial.locator(".st-ai .after").fill("Offer an apology.");
+    await click(trial, "Test both prompts");
+    await click(trial, "Apply for this session");
+    await click(trial, "Save both runs");
+    await click(trial, "Dashboard");
+    await click(trial, "Run tests");
+    await button(trial, "Run tests").waitFor();
+    assert(requests.length > 9);
+    assert.equal(requests[0][0].role, "user");
+    assert(
+      requests.slice(1).every((m) => m[0].content === "Offer an apology."),
+    );
+    await trial.close();
     assert.deepEqual(errors, []);
     console.log(
       name +
-        ": quality gate, persistence, concurrent edits, conflict handling, recovery, import and mobile layout passed",
+        ": quality gate, persistence, concurrent edits, conflict handling, recovery, import, mobile layout, Studio and staging prompts passed",
     );
   } catch (e) {
     console.error(name, errors);

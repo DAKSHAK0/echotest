@@ -5,3 +5,4 @@
 platform/**
 !platform/package*.json
 !platform/*.mjs
+!index.html

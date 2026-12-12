@@ -1,6 +1,6 @@
 {
   "name": "echotest",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "scripts": {
     "build": "node build.cjs",
     "test": "node --test",
@@ -19,7 +19,9 @@
   "license": "MIT",
   "repository": "github:DAKSHAK0/echotest",
   "bin": {
-    "echotest": "cli.mjs"
+    "echotest": "cli.mjs",
+    "echotest-mcp": "integrations/mcp/server.mjs",
+    "echotest-github-app": "integrations/github-app/server.mjs"
   },
   "files": [
     "*.mjs",
@@ -32,7 +34,13 @@
     "providers/*.mjs",
     "!providers/*.test.mjs",
     "providers/package*.json",
-    "providers/*.md"
+    "providers/*.md",
+    "studio/*.mjs",
+    "studio/*.md",
+    "!studio/*.test.mjs",
+    "integrations/mcp/",
+    "integrations/github-app/",
+    "!integrations/**/*.test.mjs"
   ],
   "engines": {
     "node": ">=22"

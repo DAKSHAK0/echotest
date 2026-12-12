@@ -1,0 +1,65 @@
+dialog.st-ai {
+  width: min(690px, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.st-ai fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.st-ai pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  background: #eef5f6;
+  color: #1b4251;
+  padding: 14px;
+  border-radius: 10px;
+  line-height: 1.6;
+  font: 13px/1.6 monospace;
+}
+.st-ai .changes {
+  background: #132839;
+  color: #cdf8e9;
+}
+.st-ai .ai-actions,
+.st-ai .consent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.st-ai .consent {
+  flex-wrap: nowrap;
+}
+.st-ai .ai-actions button {
+  margin: 0;
+}
+.st-ai textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+.st-ai button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.st-ai button[hidden],
+.st-ai audio[hidden],
+.st-ai [hidden] {
+  display: none;
+}
+.st-ai [role="status"] {
+  font-weight: 600;
+  color: #107166;
+  margin-top: 12px;
+}
+.st-ai .cause {
+  color: #324557;
+}
+.st-ai audio {
+  max-width: 100%;
+}

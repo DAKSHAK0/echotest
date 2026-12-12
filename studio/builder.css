@@ -1,0 +1,127 @@
+.et-builder {
+  width: min(1040px, 96%);
+  padding: 24px;
+}
+.et-builder fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.et-builder .eb-line,
+.et-builder .eb-buttons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.et-builder .eb-line {
+  justify-content: space-between;
+}
+.et-builder .eb-line > label {
+  flex: 1;
+  min-width: 195px;
+}
+.et-builder .eb-buttons {
+  margin-top: 10px;
+}
+.et-builder .eb-buttons button {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 13px;
+  white-space: normal;
+}
+.et-builder button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.et-builder .eb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
+  gap: 14px;
+  background:
+    radial-gradient(#d6e0eb 1px, transparent 1.3px) 0 0/12px 12px,
+    #f3f7fa;
+  padding: 14px;
+  border-radius: 14px;
+}
+.et-builder .eb-step {
+  background: white;
+  border-radius: 12px;
+  padding: 12px;
+  box-shadow: 0 1px 5px #18254d16;
+  border: 1px solid #d7e1e9;
+}
+.et-builder .eb-step.eb-over {
+  border-color: #088478;
+  outline: 2px solid #00877966;
+}
+.et-builder .eb-step strong {
+  cursor: grab;
+  color: #007969;
+}
+.et-builder .eb-step .eb-buttons {
+  gap: 4px;
+  margin: 0;
+}
+.et-builder .eb-step button {
+  padding: 4px 8px;
+}
+.et-builder .eb-step label {
+  margin: 12px 0 0;
+}
+.et-builder .eb-step textarea {
+  resize: vertical;
+}
+.et-builder .eb-step select,
+.et-builder .eb-step input,
+.et-builder .eb-step textarea {
+  padding: 9px;
+  font-size: 13px;
+}
+.et-builder .eb-routes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.et-builder .eb-routes label {
+  min-width: 0;
+  color: #007969;
+}
+.et-builder .eb-routes label + label {
+  color: #a64f08;
+}
+.et-builder .eb-note {
+  color: #174379;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.et-builder .eb-memory {
+  margin: 16px 0;
+  border: 1px solid #dfe5eb;
+  border-radius: 12px;
+}
+.et-builder .eb-memory .eb-line {
+  padding: 12px 16px;
+}
+.et-builder .eb-memory .eb-line + .eb-line {
+  border-top: 1px solid #edf1f4;
+}
+.et-builder .eb-memory span {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.et-builder .eb-results article {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .et-builder {
+    padding: 15px;
+  }
+  .et-builder .eb-grid {
+    padding: 8px;
+  }
+}
+.et-builder input[hidden] {
+  display: none !important;
+}

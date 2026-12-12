@@ -1,0 +1,133 @@
+dialog.studio-team {
+  width: min(900px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: 24px;
+  color: #172d41;
+  background: white;
+}
+.studio-team header,
+.studio-team .st-tools,
+.studio-team .st-history,
+.studio-team .st-queue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+.studio-team header {
+  padding-top: 0;
+}
+.studio-team :is(header, .st-tools, .st-history) > :first-child:not(button) {
+  margin-right: auto;
+}
+.studio-team small,
+.studio-team [role="status"] {
+  color: #00695c;
+  font-weight: 600;
+}
+.studio-team .st-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+.studio-team .st-grid div {
+  background: #102739;
+  color: #bdd0da;
+  border-radius: 12px;
+  padding: 17px;
+  font-size: 13px;
+}
+.studio-team .st-grid strong {
+  display: block;
+  color: white;
+  font-size: 25px;
+  margin-top: 6px;
+}
+.studio-team summary {
+  cursor: pointer;
+  color: #12675c;
+  font-weight: 600;
+}
+.studio-team details {
+  padding: 12px 0;
+}
+.studio-team .st-pane {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) 2fr;
+  gap: 18px;
+}
+.studio-team aside {
+  max-height: 410px;
+  overflow: auto;
+}
+.studio-team aside button {
+  display: block;
+  text-align: left;
+  white-space: normal;
+  width: 100%;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  padding: 14px;
+}
+.studio-team aside button[aria-pressed="true"] {
+  background: #e5faf5;
+  border-color: #008779;
+}
+.studio-team aside small {
+  display: block;
+  margin-top: 5px;
+}
+.studio-team .st-warn {
+  color: #a4421b;
+  font-weight: 600;
+}
+.studio-team .st-stream {
+  max-height: 260px;
+  overflow: auto;
+}
+.studio-team .st-stream .st-agent,
+.studio-team .st-stream .st-human {
+  background: #e6f9f4;
+}
+.studio-team .st-pane h3 {
+  margin-top: 0;
+}
+.studio-team .st-history {
+  border-bottom: 1px solid #e9edf1;
+}
+.studio-team .st-queue {
+  background: #f4f8fb;
+  padding: 12px 18px;
+  border-radius: 10px;
+}
+.studio-team .st-queue p {
+  flex: 1 1 200px;
+}
+.studio-team .st-queue label,
+.studio-team .st-queue .primary {
+  margin: 0;
+}
+.studio-team button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (max-width: 620px) {
+  dialog.studio-team {
+    padding: 16px;
+  }
+  .studio-team .st-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .studio-team .st-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio-team aside {
+    max-height: 158px;
+  }
+  .studio-team button {
+    white-space: normal;
+  }
+}

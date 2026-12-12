@@ -2,7 +2,7 @@ const fs = require("node:fs"),
   lucide = require("lucide");
 const read = (p) => fs.readFileSync(p, "utf8");
 const icons = {};
-for (const name of "Users ChartNoAxesCombined Sparkles BrainCircuit AudioLines LayoutDashboard Layers History Settings Play Download Search ChevronDown ChevronRight Check X Clock3 CircleCheck CircleX Plus Trash2 Pencil Upload ArrowLeft RefreshCw CalendarDays Headphones Languages PhoneForwarded CalendarClock CalendarX CreditCard DollarSign Mic FlaskConical Square Activity SlidersHorizontal FileJson Zap Volume2".split(
+for (const name of "ExternalLink Workflow Terminal GitPullRequest Building2 Trophy Blocks Users ChartNoAxesCombined Sparkles BrainCircuit AudioLines LayoutDashboard Layers History Settings Play Download Search ChevronDown ChevronRight Check X Clock3 CircleCheck CircleX Plus Trash2 Pencil Upload ArrowLeft RefreshCw CalendarDays Headphones Languages PhoneForwarded CalendarClock CalendarX CreditCard DollarSign Mic FlaskConical Square Activity SlidersHorizontal FileJson Zap Volume2".split(
   " ",
 )) {
   icons[name] = lucide[name]
@@ -41,6 +41,11 @@ const css = [
   "reports.css",
   "voice.css",
   "team.css",
+  ...fs
+    .readdirSync("studio")
+    .filter((x) => x.endsWith(".css"))
+    .sort()
+    .map((x) => "studio/" + x),
 ]
   .map(read)
   .join("\n")

@@ -483,6 +483,7 @@ export async function evaluate(s, config = {}, signal) {
     times = [],
     checks = [];
   const result = { scenario: s, messages, times, checks };
+  const spans = [];
   const turns = [];
   function record(check, type) {
     checks.push(check.ok ? check : { ...check, failureType: type });
@@ -498,54 +499,78 @@ export async function evaluate(s, config = {}, signal) {
         const start = performance.now();
         const chat = config.type === "chat";
         if (chat && s.audio) throw Error("Audio needs a webhook.");
-        const response = await requestAgent(endpoint(config.url), {
-          method: "POST",
-          redirect: "error",
-          credentials: "omit",
-          headers: {
-            "Content-Type": "application/json",
-            ...(config.requestId
-              ? { "Idempotency-Key": config.requestId + "-" + turns.length }
-              : {}),
-            ...(config.key ? { Authorization: "Bearer " + config.key } : {}),
-          },
-          body: JSON.stringify(
-            chat
-              ? { model: config.model, messages }
-              : s.audio
-                ? { messages: [], audio: s.audio }
-                : { messages },
-          ),
-          signal: AbortSignal.any([
-            AbortSignal.timeout(60000),
-            ...(signal ? [signal] : []),
-          ]),
-        });
-        const data = await readResponse(response);
-        outcome = data.outcome;
-        tools = chat
-          ? data.choices?.[0]?.message?.tool_calls
-          : (data.toolCalls ?? data.tool_calls);
-        ms = Math.round(performance.now() - start);
-        const cost = turnCost(data, config);
-        if (cost !== undefined) result.costUsd = (result.costUsd ?? 0) + cost;
-        reply = chat ? data.choices?.[0]?.message?.content : data.reply;
-        if (
-          (reply == null || reply === "") &&
-          Array.isArray(tools) &&
-          tools.length &&
-          s.assertions?.some((a) => a.type === "tool")
-        )
-          reply = "";
-        else if (typeof reply !== "string" || !reply.trim())
-          throw Error("Missing text reply. Check the response format.");
-        if (reply.length > 20000)
-          throw Error("Reply exceeds 20,000 characters.");
-        if (s.audio && typeof data.transcript === "string") {
-          if (data.transcript.length > 5000)
-            throw Error("Transcript exceeds 5,000 characters.");
-          result.transcript = data.transcript;
-          result.wer = wordErrorRate(text, data.transcript);
+        const span = { name: "turn", startMs: Date.now(), error: true };
+        spans.push(span);
+        result.spans = spans;
+        try {
+          const response = await requestAgent(endpoint(config.url), {
+            method: "POST",
+            redirect: "error",
+            credentials: "omit",
+            headers: {
+              "Content-Type": "application/json",
+              ...(config.requestId
+                ? { "Idempotency-Key": config.requestId + "-" + turns.length }
+                : {}),
+              ...(config.key ? { Authorization: "Bearer " + config.key } : {}),
+            },
+            body: JSON.stringify(
+              chat
+                ? {
+                    model: config.model,
+                    messages: config.systemPrompt
+                      ? [
+                          { role: "system", content: config.systemPrompt },
+                          ...messages,
+                        ]
+                      : messages,
+                  }
+                : s.audio
+                  ? { messages: [], audio: s.audio }
+                  : { messages },
+            ),
+            signal: AbortSignal.any([
+              AbortSignal.timeout(60000),
+              ...(signal ? [signal] : []),
+            ]),
+          });
+          const data = await readResponse(response);
+          outcome = data.outcome;
+          tools = chat
+            ? data.choices?.[0]?.message?.tool_calls
+            : (data.toolCalls ?? data.tool_calls);
+          ms = Math.round(performance.now() - start);
+          const cost = turnCost(data, config);
+          if (cost !== undefined) span.costUsd = cost;
+          for (const [field, key] of [
+            ["inputTokens", "prompt_tokens"],
+            ["outputTokens", "completion_tokens"],
+          ]) {
+            const n = data.usage?.[key];
+            if (Number.isSafeInteger(n) && n >= 0) span[field] = n;
+          }
+          if (cost !== undefined) result.costUsd = (result.costUsd ?? 0) + cost;
+          reply = chat ? data.choices?.[0]?.message?.content : data.reply;
+          if (
+            (reply == null || reply === "") &&
+            Array.isArray(tools) &&
+            tools.length &&
+            s.assertions?.some((a) => a.type === "tool")
+          )
+            reply = "";
+          else if (typeof reply !== "string" || !reply.trim())
+            throw Error("Missing text reply. Check the response format.");
+          if (reply.length > 20000)
+            throw Error("Reply exceeds 20,000 characters.");
+          if (s.audio && typeof data.transcript === "string") {
+            if (data.transcript.length > 5000)
+              throw Error("Transcript exceeds 5,000 characters.");
+            result.transcript = data.transcript;
+            result.wer = wordErrorRate(text, data.transcript);
+          }
+          span.error = false;
+        } finally {
+          span.durationMs = Math.round(performance.now() - start);
         }
       } else {
         if (s.audio) throw Error("Connect a webhook to test an audio clip.");
@@ -603,9 +628,18 @@ export async function evaluate(s, config = {}, signal) {
       },
       "latency",
     );
-    if (s.reference)
-      for (const check of await judgeReply(s, messages, config.ai, signal))
-        record(check, "judge");
+    if (s.reference) {
+      const span = { name: "judge", startMs: Date.now(), error: true };
+      spans.push(span);
+      result.spans = spans;
+      try {
+        for (const check of await judgeReply(s, messages, config.ai, signal))
+          record(check, "judge");
+        span.error = false;
+      } finally {
+        span.durationMs = Date.now() - span.startMs;
+      }
+    }
     signal?.throwIfAborted();
     return {
       ...result,
@@ -696,6 +730,7 @@ function summary(result) {
     times,
     error,
     costUsd,
+    ...(result.spans ? { spans: result.spans } : {}),
     ...(result.transient ? { transient: true } : {}),
     failureTypes: [
       ...new Set(result.checks.filter((c) => !c.ok).map((c) => c.failureType)),
