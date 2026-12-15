@@ -410,3 +410,107 @@ test("cancellation stops pending retry backoff", async (t) => {
   );
   assert.equal(calls, 1);
 });
+
+test("booking retry checks persisted rows even when both adapters confirm", async (t) => {
+  const slot = "2027-01-05T10:30:00+05:30";
+  const oldSlot = "2027-01-05T09:30:00+05:30";
+  const unrelated = { lead: "other", slot: oldSlot };
+  const reply = "Confirmed Tuesday at 10:30.";
+  const scenario = {
+    id: "lost-booking-ack",
+    name: "Booking saved before a transient response failure",
+    language: "English",
+    exclude: [],
+    limit: 60000,
+    turns: [
+      "Book Tuesday January 5 at 09:30 IST.",
+      "Correction: make it 10:30 IST instead.",
+    ],
+    include: [reply],
+    assertions: [
+      { type: "outcome", path: "booking.count", value: 1 },
+      { type: "outcome", path: "booking.slot", value: slot },
+      { type: "outcome", path: "booking.oldSlotCount", value: 0 },
+    ],
+  };
+
+  for (const { label, dedupe, assertions, count, status } of [
+    {
+      label: "transcript alone misses the duplicate",
+      dedupe: false,
+      assertions: [],
+      count: 2,
+      status: "Flaky",
+    },
+    {
+      label: "trusted readback catches the duplicate",
+      dedupe: false,
+      assertions: scenario.assertions,
+      count: 2,
+      status: "Failed",
+    },
+    {
+      label: "same-key dedupe preserves one row",
+      dedupe: true,
+      assertions: scenario.assertions,
+      count: 1,
+      status: "Flaky",
+    },
+  ]) {
+    await t.test(label, async (st) => {
+      const rows = [{ ...unrelated }];
+      const keys = [];
+      const written = new Set();
+      let dropped = false;
+      st.mock.method(globalThis, "fetch", async (_, request) => {
+        const key = request.headers["Idempotency-Key"];
+        keys.push(key);
+        const { messages } = JSON.parse(request.body);
+        if (messages.at(-1).content === scenario.turns[0]) {
+          return Response.json({ reply: "What time should I confirm?" });
+        }
+        // The write has happened before the first acknowledgment is lost.
+        if (!dedupe || !written.has(key)) {
+          rows.push({ lead: "fixture", slot });
+          written.add(key);
+        }
+        if (!dropped) {
+          dropped = true;
+          return new Response("", { status: 503 });
+        }
+        const persisted = rows.filter((row) => row.lead === "fixture");
+        return Response.json({
+          reply,
+          outcome: {
+            booking: {
+              count: persisted.length,
+              slot: persisted[0]?.slot,
+              oldSlotCount: persisted.filter((row) => row.slot === oldSlot).length,
+            },
+          },
+        });
+      });
+
+      const result = await evaluateWithRetry(
+        { ...scenario, assertions },
+        { ...mockUrl, retries: 1 },
+      );
+      assert.equal(result.status, status, result.error);
+      assert.equal(result.firstStatus, "Error");
+      assert.equal(result.attempts, 2);
+      assert.equal(result.messages.at(-1).content, reply);
+      assert.equal(keys.length, 4);
+      assert.ok(keys.every(Boolean));
+      assert.notEqual(keys[0], keys[1]);
+      assert.deepEqual(keys.slice(2), keys.slice(0, 2));
+      assert.deepEqual(rows, [
+        unrelated,
+        ...Array.from({ length: count }, () => ({ lead: "fixture", slot })),
+      ]);
+      assert.deepEqual(
+        result.checks.filter((check) => !check.ok).map((check) => check.failureType),
+        status === "Failed" ? ["outcome"] : [],
+      );
+    });
+  }
+});
