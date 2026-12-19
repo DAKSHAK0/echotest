@@ -514,3 +514,67 @@ test("booking retry checks persisted rows even when both adapters confirm", asyn
     });
   }
 });
+
+test("a late booking write cannot hide behind a correct confirmation", async (t) => {
+  const oldSlot = "2027-01-05T04:00:00.000Z";
+  const correctedSlot = "2027-01-05T05:00:00.000Z";
+  const unrelated = { slot: oldSlot, revision: 1 };
+  const reply = "Confirmed Tuesday at 10:30 IST.";
+  const scenario = {
+    id: "late-booking-write",
+    name: "Original write completes after the correction",
+    language: "English",
+    exclude: [],
+    limit: 60000,
+    turns: ["Book Tuesday at 09:30 IST.", "Correction: make it 10:30 IST."],
+    include: [reply],
+    assertions: [
+      { type: "outcome", path: "booking.count", value: 1 },
+      { type: "outcome", path: "booking.slot", value: correctedSlot },
+      { type: "outcome", path: "unrelated.slot", value: oldSlot },
+    ],
+  };
+
+  for (const guardRevision of [false, true]) {
+    await t.test(guardRevision ? "revision guard passes" : "stale overwrite fails", async (st) => {
+      const ledger = new Map([["unrelated", { ...unrelated }]]);
+      const commits = [];
+      const write = (slot, revision) => {
+        commits.push(revision);
+        if (!guardRevision || revision > (ledger.get("booking")?.revision ?? 0)) {
+          ledger.set("booking", { slot, revision });
+        }
+      };
+      const gate = Promise.withResolvers();
+      let pending;
+      st.mock.method(globalThis, "fetch", async (_, request) => {
+        const { messages } = JSON.parse(request.body);
+        if (messages.at(-1).content === scenario.turns[0]) {
+          pending = gate.promise.then(() => write(oldSlot, 1));
+          return Response.json({ reply: "I’ll start that booking." });
+        }
+        assert.ok(pending, "the original write must be in flight");
+        write(correctedSlot, 2);
+        gate.resolve();
+        await pending;
+        return Response.json({
+          reply,
+          outcome: {
+            booking: { count: ledger.size - 1, slot: ledger.get("booking").slot },
+            unrelated: ledger.get("unrelated"),
+          },
+        });
+      });
+
+      const result = await evaluate(scenario, mockUrl);
+      assert.equal(result.status, guardRevision ? "Passed" : "Failed", result.error);
+      assert.deepEqual(commits, [2, 1]);
+      assert.equal(result.messages.at(-1).content, reply);
+      assert.deepEqual(ledger.get("unrelated"), unrelated);
+      assert.deepEqual(
+        result.checks.filter((check) => !check.ok).map((check) => check.failureType),
+        guardRevision ? [] : ["outcome"],
+      );
+    });
+  }
+});
