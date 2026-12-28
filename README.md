@@ -33,7 +33,9 @@ npx echotest init sample.json
 npx echotest run sample.json --demo --out baseline.json
 ```
 
-The demo intentionally exits with status 1. Use a second terminal with the example server running to compare a passing run in Bash.
+The demo saves `baseline.json` and intentionally exits with status 1 (six of eight scenarios pass). If you run this in a fail-fast shell or CI step, handle that expected exit before continuing.
+
+For a clean source checkout, run `npm ci` and replace `npx echotest` with `node cli.mjs`. In a second terminal at the repository root, start the local example with `node example.mjs`. Then run this comparison in Bash:
 
 ```sh
 AGENT_URL=http://127.0.0.1:3210/agent npx echotest run sample.json --name Local --out candidate.json
@@ -41,7 +43,7 @@ npx echotest compare baseline.json candidate.json
 npx echotest report candidate.json --baseline baseline.json --out comparison.html
 ```
 
-Use fresh filenames. From the repository root, `node cli.mjs` works in place of `npx echotest`. The [CLI guide](CLI.md) includes OpenAI, compatible providers, AI generation, retry limits, cost rates, example suites and CI exit codes.
+Expect eight comparable scenarios and two fixes. Use the comparison for outcomes, not speed: the baseline timing is simulated and the local webhook timing is measured. Use fresh filenames. The [CLI guide](CLI.md) includes OpenAI, compatible providers, AI generation, retry limits, cost rates, example suites and CI exit codes.
 
 ## Studio in 3.0
 
